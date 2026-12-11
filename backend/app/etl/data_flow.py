@@ -23,6 +23,7 @@ from app.core.config import settings
 from app.db.session import SessionLocal, engine, init_db
 from app.etl.announcements import sync_announcements
 from app.etl.capital import sync_capital
+from app.etl.events import sync_events
 from app.etl.financials import sync_financials
 from app.etl.industry import sync_industry_profile
 from app.etl.minute_poll import is_trading_day, is_trading_time, now_china
@@ -137,6 +138,7 @@ async def main(args: argparse.Namespace) -> None:
 
     eod_clock = datetime.strptime(args.eod_time, "%H:%M").time()
     capital_clock = datetime.strptime(args.capital_time, "%H:%M").time()
+    events_clock = datetime.strptime(args.events_time, "%H:%M").time()
     last_spot_at: datetime | None = None
     last_snapshot_date: date | None = None
     last_eod_date: date | None = None
@@ -144,6 +146,7 @@ async def main(args: argparse.Namespace) -> None:
     last_financials_at: datetime | None = None
     last_industry_at: datetime | None = None
     last_capital_date: date | None = None
+    last_events_date: date | None = None
     lock_conn = None
 
     if settings.database_url.startswith("postgresql"):
@@ -223,6 +226,21 @@ async def main(args: argparse.Namespace) -> None:
                         last_capital_date = current.date()
 
                 if (
+                    args.events
+                    and trading_day
+                    and current.time() >= events_clock
+                    and last_events_date != current.date()
+                ):
+                    ok = await run_job(
+                        "事件数据同步",
+                        sync_events(db),
+                        db=db,
+                        timeout=900,
+                    )
+                    if ok:
+                        last_events_date = current.date()
+
+                if (
                     last_announcement_at is None
                     or (current - last_announcement_at).total_seconds()
                     >= args.announcement_interval * 60
@@ -293,6 +311,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--poll-interval", type=int, default=30)
     parser.add_argument("--eod-time", default="15:10")
     parser.add_argument("--capital-time", default="19:00")
+    parser.add_argument("--events-time", default="19:30")
     parser.add_argument("--announcement-interval", type=int, default=360)
     parser.add_argument("--announcement-days", type=int, default=2)
     parser.add_argument("--announcement-max-pages", type=int, default=20)
@@ -300,7 +319,8 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-industry", dest="industry", action="store_false")
     parser.add_argument("--no-financials", dest="financials", action="store_false")
     parser.add_argument("--no-capital", dest="capital", action="store_false")
-    parser.set_defaults(financials=True, industry=True, capital=True)
+    parser.add_argument("--no-events", dest="events", action="store_false")
+    parser.set_defaults(financials=True, industry=True, capital=True, events=True)
     parser.add_argument("--log-file", default="data_flow.log")
     parser.add_argument("--once", action="store_true")
     parser.add_argument("--force", action="store_true")

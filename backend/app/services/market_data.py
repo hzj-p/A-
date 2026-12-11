@@ -16,8 +16,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import settings
 from app.db.models import (
     Announcement,
+    BlockTrade,
     DailyBasic,
     DailyQuote,
+    DragonTigerDetail,
     FinancialReport,
     IndexQuote,
     IntradaySnapshot,
@@ -26,6 +28,7 @@ from app.db.models import (
     NorthboundFlow,
     NorthboundHolding,
     Security,
+    ShareholderCount,
     StockDailySnapshot,
 )
 
@@ -65,6 +68,9 @@ async def get_data_status(db: AsyncSession) -> dict[str, Any]:
         "margin_details": MarginDetail,
         "northbound_flows": NorthboundFlow,
         "northbound_holdings": NorthboundHolding,
+        "dragon_tiger_details": DragonTigerDetail,
+        "block_trades": BlockTrade,
+        "shareholder_counts": ShareholderCount,
     }
     counts: dict[str, int] = {}
     for name, model in tables.items():
@@ -453,6 +459,119 @@ async def get_capital_overview_from_db(
     }
 
 
+async def get_dragon_tiger_from_db(
+    db: AsyncSession, limit: int = 30
+) -> dict[str, Any] | None:
+    trade_date = await db.scalar(
+        select(func.max(DragonTigerDetail.trade_date))
+    )
+    if trade_date is None:
+        return None
+    rows = (
+        await db.scalars(
+            select(DragonTigerDetail)
+            .where(DragonTigerDetail.trade_date == trade_date)
+            .order_by(DragonTigerDetail.net_amount.desc())
+        )
+    ).all()
+    return {
+        "trade_date": trade_date.isoformat(),
+        "total": len(rows),
+        "net_buy_total": _float(sum((row.net_amount or 0) for row in rows)),
+        "rows": [
+            {
+                "symbol": row.symbol,
+                "name": row.name,
+                "close": _float(row.close),
+                "pct_chg": _float(row.pct_chg),
+                "turnover_rate": _float(row.turnover_rate),
+                "buy_amount": _float(row.buy_amount),
+                "sell_amount": _float(row.sell_amount),
+                "net_amount": _float(row.net_amount),
+                "deal_amount": _float(row.deal_amount),
+                "explanation": row.explanation,
+            }
+            for row in rows[:limit]
+        ],
+    }
+
+
+async def get_block_trades_from_db(
+    db: AsyncSession, limit: int = 30
+) -> dict[str, Any] | None:
+    trade_date = await db.scalar(select(func.max(BlockTrade.trade_date)))
+    if trade_date is None:
+        return None
+    rows = (
+        await db.scalars(
+            select(BlockTrade)
+            .where(BlockTrade.trade_date == trade_date)
+            .order_by(BlockTrade.deal_amount.desc())
+        )
+    ).all()
+    return {
+        "trade_date": trade_date.isoformat(),
+        "total": len(rows),
+        "deal_amount_total": _float(
+            sum((row.deal_amount or 0) for row in rows)
+        ),
+        "rows": [
+            {
+                "symbol": row.symbol,
+                "name": row.name,
+                "deal_price": _float(row.deal_price),
+                "premium_ratio": _float(row.premium_ratio) * 100
+                if row.premium_ratio is not None
+                else None,
+                "deal_volume": row.deal_volume,
+                "deal_amount": _float(row.deal_amount),
+                "close": _float(row.close),
+                "pct_chg": _float(row.pct_chg),
+                "buyer_name": row.buyer_name,
+                "seller_name": row.seller_name,
+            }
+            for row in rows[:limit]
+        ],
+    }
+
+
+async def get_shareholders_from_db(
+    db: AsyncSession, limit: int = 50
+) -> dict[str, Any] | None:
+    latest = await db.scalar(select(func.max(ShareholderCount.end_date)))
+    if latest is None:
+        return None
+    rows = (
+        await db.scalars(
+            select(ShareholderCount)
+            .order_by(
+                ShareholderCount.end_date.desc(),
+                ShareholderCount.holder_num_ratio.asc(),
+            )
+            .limit(limit)
+        )
+    ).all()
+    return {
+        "end_date": latest.isoformat(),
+        "items": [
+            {
+                "symbol": row.symbol,
+                "name": row.name,
+                "end_date": row.end_date.isoformat(),
+                "holder_num": row.holder_num,
+                "prev_holder_num": row.prev_holder_num,
+                "holder_num_change": row.holder_num_change,
+                "holder_num_ratio": _float(row.holder_num_ratio),
+                "avg_market_cap": _float(row.avg_market_cap),
+                "notice_date": row.notice_date.isoformat()
+                if row.notice_date
+                else None,
+            }
+            for row in rows
+        ],
+    }
+
+
 async def get_market_overview_from_db(
     db: AsyncSession,
 ) -> dict[str, Any] | None:
@@ -605,6 +724,13 @@ async def get_rankings_from_db(
                     item.northbound_hold_market_cap
                 ),
                 "northbound_hold_ratio": _float(item.northbound_hold_ratio),
+                "holder_num": item.holder_num,
+                "holder_num_change_ratio": _float(
+                    item.holder_num_change_ratio
+                ),
+                "holder_num_date": item.holder_num_date.isoformat()
+                if item.holder_num_date
+                else None,
                 "price_time": price_time,
                 "quote_level": quote_level,
                 "source": source,
@@ -709,6 +835,11 @@ async def get_stock_from_db(
         "northbound_date": item.northbound_date.isoformat()
         if item.northbound_date
         else None,
+        "holder_num": item.holder_num,
+        "holder_num_change_ratio": _float(item.holder_num_change_ratio),
+        "holder_num_date": item.holder_num_date.isoformat()
+        if item.holder_num_date
+        else None,
         "price_time": price_time,
         "quote_level": intraday.quote_level if intraday else "eod",
         "source": intraday.source if intraday else item.source,
@@ -775,6 +906,23 @@ async def get_stock_profile_from_db(
         .order_by(NorthboundHolding.trade_date.desc())
         .limit(1)
     )
+    dragon_tiger = (
+        await db.scalars(
+            select(DragonTigerDetail)
+            .where(DragonTigerDetail.symbol == stock["symbol"])
+            .order_by(DragonTigerDetail.trade_date.desc())
+            .limit(10)
+        )
+    ).all()
+    block_trades = (
+        await db.scalars(
+            select(BlockTrade)
+            .where(BlockTrade.symbol == stock["symbol"])
+            .order_by(BlockTrade.trade_date.desc())
+            .limit(10)
+        )
+    ).all()
+    shareholder = await db.get(ShareholderCount, stock["symbol"])
 
     return {
         **stock,
@@ -816,6 +964,53 @@ async def get_stock_profile_from_db(
             if northbound
             else None,
         },
+        "shareholder": {
+            "end_date": shareholder.end_date.isoformat()
+            if shareholder
+            else None,
+            "holder_num": shareholder.holder_num if shareholder else None,
+            "prev_holder_num": shareholder.prev_holder_num
+            if shareholder
+            else None,
+            "holder_num_change": shareholder.holder_num_change
+            if shareholder
+            else None,
+            "holder_num_ratio": _float(shareholder.holder_num_ratio)
+            if shareholder
+            else None,
+            "avg_market_cap": _float(shareholder.avg_market_cap)
+            if shareholder
+            else None,
+            "notice_date": shareholder.notice_date.isoformat()
+            if shareholder and shareholder.notice_date
+            else None,
+        },
+        "dragon_tiger": [
+            {
+                "trade_date": row.trade_date.isoformat(),
+                "net_amount": _float(row.net_amount),
+                "buy_amount": _float(row.buy_amount),
+                "sell_amount": _float(row.sell_amount),
+                "deal_amount": _float(row.deal_amount),
+                "pct_chg": _float(row.pct_chg),
+                "explanation": row.explanation,
+            }
+            for row in dragon_tiger
+        ],
+        "block_trades": [
+            {
+                "trade_date": row.trade_date.isoformat(),
+                "deal_price": _float(row.deal_price),
+                "premium_ratio": _float(row.premium_ratio) * 100
+                if row.premium_ratio is not None
+                else None,
+                "deal_volume": row.deal_volume,
+                "deal_amount": _float(row.deal_amount),
+                "buyer_name": row.buyer_name,
+                "seller_name": row.seller_name,
+            }
+            for row in block_trades
+        ],
     }
 
 

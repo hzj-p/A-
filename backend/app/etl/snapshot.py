@@ -17,6 +17,7 @@ from app.db.models import (
     MarginDetail,
     NorthboundHolding,
     Security,
+    ShareholderCount,
     StockDailySnapshot,
 )
 from app.etl.upsert import upsert_rows
@@ -121,6 +122,16 @@ async def build_snapshot_for_date(
         ).all()
         northbound_by_symbol = {row.symbol: row for row in northbound_rows}
 
+    shareholder_by_symbol: dict[str, ShareholderCount] = {}
+    shareholder_rows = (
+        await db.scalars(
+            select(ShareholderCount).where(
+                ShareholderCount.end_date <= trade_date
+            )
+        )
+    ).all()
+    shareholder_by_symbol = {row.symbol: row for row in shareholder_rows}
+
     quote_by_symbol = {item.symbol: item for item in quotes}
     basic_by_symbol = {item.symbol: item for item in basics}
     snapshot_id = str(uuid.uuid4())
@@ -207,6 +218,7 @@ async def build_snapshot_for_date(
         report = latest_report_by_symbol.get(security.symbol)
         margin = margin_by_symbol.get(security.symbol)
         northbound = northbound_by_symbol.get(security.symbol)
+        shareholder = shareholder_by_symbol.get(security.symbol)
         missing_fields: list[str] = []
         for field_name, value in {
             "close": quote.close,
@@ -255,6 +267,15 @@ async def build_snapshot_for_date(
                 if northbound
                 else None,
                 "northbound_date": northbound.trade_date if northbound else None,
+                "holder_num": shareholder.holder_num
+                if shareholder
+                else None,
+                "holder_num_change_ratio": shareholder.holder_num_ratio
+                if shareholder
+                else None,
+                "holder_num_date": shareholder.end_date
+                if shareholder
+                else None,
                 "amount": quote.amount,
                 "total_mv": basic.total_mv if basic else None,
                 "circ_mv": basic.circ_mv if basic else None,

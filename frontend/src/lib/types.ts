@@ -29,6 +29,9 @@ export interface StockRow {
   margin_net_buy?: number | null;
   northbound_hold_market_cap?: number | null;
   northbound_hold_ratio?: number | null;
+  holder_num?: number | null;
+  holder_num_change_ratio?: number | null;
+  holder_num_date?: string | null;
   price_time?: string;
   quote_level?: string;
   source?: string;
@@ -258,6 +261,33 @@ export interface StockProfile extends StockRow {
   industry_peers: PeerStock[];
   margin: StockMargin;
   northbound: StockNorthbound;
+  shareholder: {
+    end_date: string | null;
+    holder_num: number | null;
+    prev_holder_num: number | null;
+    holder_num_change: number | null;
+    holder_num_ratio: number | null;
+    avg_market_cap: number | null;
+    notice_date: string | null;
+  };
+  dragon_tiger: Array<{
+    trade_date: string;
+    net_amount: number | null;
+    buy_amount: number | null;
+    sell_amount: number | null;
+    deal_amount: number | null;
+    pct_chg: number | null;
+    explanation: string | null;
+  }>;
+  block_trades: Array<{
+    trade_date: string;
+    deal_price: number | null;
+    premium_ratio: number | null;
+    deal_volume: number | null;
+    deal_amount: number | null;
+    buyer_name: string | null;
+    seller_name: string | null;
+  }>;
 }
 
 export interface CapitalOverview {
@@ -289,6 +319,57 @@ export interface CapitalOverview {
     trade_date: string;
     northbound_turnover: number | null;
     southbound_net: number | null;
+  }>;
+}
+
+export interface DragonTigerResponse {
+  trade_date: string;
+  total: number;
+  net_buy_total: number | null;
+  rows: Array<{
+    symbol: string;
+    name: string;
+    close: number | null;
+    pct_chg: number | null;
+    turnover_rate: number | null;
+    buy_amount: number | null;
+    sell_amount: number | null;
+    net_amount: number | null;
+    deal_amount: number | null;
+    explanation: string | null;
+  }>;
+}
+
+export interface BlockTradesResponse {
+  trade_date: string;
+  total: number;
+  deal_amount_total: number | null;
+  rows: Array<{
+    symbol: string;
+    name: string;
+    deal_price: number | null;
+    premium_ratio: number | null;
+    deal_volume: number | null;
+    deal_amount: number | null;
+    close: number | null;
+    pct_chg: number | null;
+    buyer_name: string | null;
+    seller_name: string | null;
+  }>;
+}
+
+export interface ShareholdersResponse {
+  end_date: string;
+  items: Array<{
+    symbol: string;
+    name: string;
+    end_date: string;
+    holder_num: number | null;
+    prev_holder_num: number | null;
+    holder_num_change: number | null;
+    holder_num_ratio: number | null;
+    avg_market_cap: number | null;
+    notice_date: string | null;
   }>;
 }
 

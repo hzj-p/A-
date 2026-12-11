@@ -425,6 +425,11 @@ class StockDailySnapshot(Base):
         Numeric(10, 4), nullable=True
     )
     northbound_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    holder_num: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    holder_num_change_ratio: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    holder_num_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     amount: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)
     total_mv: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)
     circ_mv: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)
@@ -573,6 +578,108 @@ class NorthboundHolding(Base):
     free_shares_ratio: Mapped[Decimal | None] = mapped_column(
         Numeric(10, 4), nullable=True
     )
+    source: Mapped[str] = mapped_column(
+        String(16), default="eastmoney", nullable=False
+    )
+    fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class DragonTigerDetail(Base):
+    """龙虎榜个股日汇总：买卖金额、净额和上榜原因。"""
+
+    __tablename__ = "dragon_tiger_details"
+
+    symbol: Mapped[str] = mapped_column(String(16), primary_key=True)
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    close: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    pct_chg: Mapped[Decimal | None] = mapped_column(Numeric(10, 4), nullable=True)
+    turnover_rate: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    buy_amount: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    sell_amount: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    net_amount: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    deal_amount: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    deal_amount_ratio: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    explanation: Mapped[str | None] = mapped_column(Text, nullable=True)
+    market: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    source: Mapped[str] = mapped_column(
+        String(16), default="eastmoney", nullable=False
+    )
+    fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class BlockTrade(Base):
+    """大宗交易明细：同一股票同一天可能有多笔，用交易键去重。"""
+
+    __tablename__ = "block_trades"
+
+    trade_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(16), index=True, nullable=False)
+    trade_date: Mapped[date] = mapped_column(Date, index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    deal_price: Mapped[Decimal | None] = mapped_column(
+        Numeric(18, 4), nullable=True
+    )
+    premium_ratio: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    deal_volume: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    deal_amount: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    close: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    pct_chg: Mapped[Decimal | None] = mapped_column(Numeric(10, 4), nullable=True)
+    buyer_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    seller_name: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    source: Mapped[str] = mapped_column(
+        String(16), default="eastmoney", nullable=False
+    )
+    fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class ShareholderCount(Base):
+    """股东户数：每只股票保留最近一次披露。"""
+
+    __tablename__ = "shareholder_counts"
+
+    symbol: Mapped[str] = mapped_column(String(16), primary_key=True)
+    end_date: Mapped[date] = mapped_column(Date, index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    holder_num: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    prev_holder_num: Mapped[int | None] = mapped_column(
+        BigInteger, nullable=True
+    )
+    holder_num_change: Mapped[int | None] = mapped_column(
+        BigInteger, nullable=True
+    )
+    holder_num_ratio: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    avg_market_cap: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    avg_hold_num: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    notice_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     source: Mapped[str] = mapped_column(
         String(16), default="eastmoney", nullable=False
     )

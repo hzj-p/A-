@@ -31,6 +31,9 @@ const TABLE_LABELS: Record<string, string> = {
   margin_details: "融资融券明细",
   northbound_flows: "沪深港通成交",
   northbound_holdings: "北向持股",
+  dragon_tiger_details: "龙虎榜",
+  block_trades: "大宗交易",
+  shareholder_counts: "股东户数",
 };
 
 export default function DataPage() {

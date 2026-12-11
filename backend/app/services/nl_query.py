@@ -57,6 +57,8 @@ ALLOWED_FIELDS = {
     "margin_net_buy",
     "northbound_hold_market_cap",
     "northbound_hold_ratio",
+    "holder_num",
+    "holder_num_change_ratio",
     "industry",
     "roe",
     "revenue_yoy",
@@ -81,8 +83,9 @@ SYSTEM_PROMPT = """你是 A 股研究助手的查询解析器。只输出 JSON�
 is_st(bool), pe_ttm, pb, total_mv, circ_mv, turnover_rate, amount, pct_chg,
 ret_5d, ret_20d, ret_60d, amplitude, volume_ratio, high_120d, low_120d,
 avg_amount_20d, margin_balance, margin_net_buy, northbound_hold_market_cap,
-northbound_hold_ratio, roe, revenue_yoy, net_profit_yoy, close, name, code,
-market, board, industry, trade_status。
+northbound_hold_ratio, holder_num, holder_num_change_ratio, roe,
+revenue_yoy, net_profit_yoy, close, name, code, market, board, industry,
+trade_status。
 industry 是一级行业名称（如食品饮料、电子、医药生物）；用户说白酒、半导体等细分行业时，
 请映射到对应一级行业再用 contains 过滤。
 

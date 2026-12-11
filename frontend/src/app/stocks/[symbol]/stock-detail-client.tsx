@@ -7,9 +7,12 @@ import {
   Building2,
   Compass,
   FileText,
+  Flame,
   Gauge,
+  HandCoins,
   Percent,
   TrendingUp,
+  Users,
   Wallet,
 } from "lucide-react";
 import Link from "next/link";
@@ -449,6 +452,137 @@ export default function StockDetailClient() {
                 融资融券为交易所每日收盘后披露；北向每日净买入自 2024 年起不再公开，
                 页面展示北向持股与成交活跃度，不臆造净流入。
               </p>
+            </section>
+
+            <section className="grid gap-4 lg:grid-cols-3">
+              <div className="rounded-3xl border border-slate-200/80 bg-white/90 p-5 shadow-sm backdrop-blur">
+                <div className="flex items-center justify-between">
+                  <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                    <Users size={16} className="text-violet-600" />
+                    股东户数
+                  </h2>
+                  <span className="text-[11px] text-slate-400">
+                    {stock.shareholder?.end_date ?? "—"}
+                  </span>
+                </div>
+                <div className="mt-4 text-2xl font-semibold tabular-nums text-slate-900">
+                  {stock.shareholder?.holder_num == null
+                    ? "—"
+                    : stock.shareholder.holder_num.toLocaleString("zh-CN")}
+                </div>
+                <div className="mt-1 flex items-center gap-2 text-xs">
+                  <span className="text-slate-400">较上期</span>
+                  <span
+                    className={`tabular-nums ${pctColor(
+                      stock.shareholder?.holder_num_ratio,
+                    )}`}
+                  >
+                    {formatPct(stock.shareholder?.holder_num_ratio)}
+                  </span>
+                  <span className="text-slate-400">
+                    {stock.shareholder?.holder_num_change == null
+                      ? ""
+                      : `(${stock.shareholder.holder_num_change.toLocaleString("zh-CN")})`}
+                  </span>
+                </div>
+                <div className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-500">
+                  户均市值 {formatMoney(stock.shareholder?.avg_market_cap)}
+                </div>
+                <p className="mt-2 text-[11px] leading-5 text-slate-400">
+                  户数减少通常代表筹码集中，增加代表筹码分散。
+                </p>
+              </div>
+
+              <div className="rounded-3xl border border-slate-200/80 bg-white/90 p-5 shadow-sm backdrop-blur">
+                <div className="flex items-center justify-between">
+                  <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                    <Flame size={16} className="text-orange-500" />
+                    近期龙虎榜
+                  </h2>
+                  <Link
+                    href="/events"
+                    className="text-[11px] text-blue-600 hover:underline"
+                  >
+                    全部
+                  </Link>
+                </div>
+                <div className="mt-2 divide-y divide-slate-100">
+                  {stock.dragon_tiger.length === 0 ? (
+                    <p className="py-5 text-xs text-slate-400">
+                      最近没有上榜记录
+                    </p>
+                  ) : (
+                    stock.dragon_tiger.slice(0, 5).map((item) => (
+                      <div
+                        key={item.trade_date}
+                        className="flex items-center justify-between gap-3 py-2 text-xs"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-slate-500">{item.trade_date}</div>
+                          <div className="mt-0.5 line-clamp-1 text-[10px] text-slate-400">
+                            {item.explanation ?? "上榜"}
+                          </div>
+                        </div>
+                        <span
+                          className={`shrink-0 tabular-nums ${pctColor(
+                            item.net_amount,
+                          )}`}
+                        >
+                          {formatMoney(item.net_amount)}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-3xl border border-slate-200/80 bg-white/90 p-5 shadow-sm backdrop-blur">
+                <div className="flex items-center justify-between">
+                  <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                    <HandCoins size={16} className="text-cyan-600" />
+                    近期大宗交易
+                  </h2>
+                  <Link
+                    href="/events"
+                    className="text-[11px] text-blue-600 hover:underline"
+                  >
+                    全部
+                  </Link>
+                </div>
+                <div className="mt-2 divide-y divide-slate-100">
+                  {stock.block_trades.length === 0 ? (
+                    <p className="py-5 text-xs text-slate-400">
+                      最近没有大宗交易
+                    </p>
+                  ) : (
+                    stock.block_trades.slice(0, 5).map((item, index) => (
+                      <div
+                        key={`${item.trade_date}-${index}`}
+                        className="flex items-center justify-between gap-3 py-2 text-xs"
+                      >
+                        <div>
+                          <div className="text-slate-500">{item.trade_date}</div>
+                          <div className="mt-0.5 text-[10px] text-slate-400">
+                            成交价 {formatPrice(item.deal_price)}
+                          </div>
+                        </div>
+                        <div className="text-right">
+                          <div className="tabular-nums text-slate-700">
+                            {formatMoney(item.deal_amount)}
+                          </div>
+                          <div
+                            className={`text-[10px] tabular-nums ${pctColor(
+                              item.premium_ratio,
+                            )}`}
+                          >
+                            {formatPct(item.premium_ratio)}
+                          </div>
+                        </div>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
             </section>
 
             {stock.industry_peers.length > 0 ? (

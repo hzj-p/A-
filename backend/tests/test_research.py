@@ -4,10 +4,13 @@ from decimal import Decimal
 from sqlalchemy import delete
 
 from app.db.models import (
+    BlockTrade,
+    DragonTigerDetail,
     MarginDetail,
     NorthboundFlow,
     NorthboundHolding,
     Security,
+    ShareholderCount,
     StockDailySnapshot,
 )
 from app.db.session import SessionLocal
@@ -92,6 +95,53 @@ async def _seed() -> None:
                 source="test",
             )
         )
+        db.add(
+            DragonTigerDetail(
+                symbol=SYMBOLS[0],
+                trade_date=CAPITAL_DAY,
+                name="测试证券1",
+                close=Decimal("20.00"),
+                pct_chg=Decimal("5.00"),
+                turnover_rate=Decimal("8.00"),
+                buy_amount=Decimal(3000000),
+                sell_amount=Decimal(2000000),
+                net_amount=Decimal(1000000),
+                deal_amount=Decimal(5000000),
+                explanation="测试上榜原因",
+                source="test",
+            )
+        )
+        db.add(
+            BlockTrade(
+                trade_key="test-block-trade",
+                symbol=SYMBOLS[0],
+                trade_date=CAPITAL_DAY,
+                name="测试证券1",
+                deal_price=Decimal("19.50"),
+                premium_ratio=Decimal("-0.025"),
+                deal_volume=100000,
+                deal_amount=Decimal(1950000),
+                close=Decimal("20.00"),
+                pct_chg=Decimal("1.00"),
+                buyer_name="测试买方",
+                seller_name="测试卖方",
+                source="test",
+            )
+        )
+        db.add(
+            ShareholderCount(
+                symbol=SYMBOLS[0],
+                end_date=CAPITAL_DAY,
+                name="测试证券1",
+                holder_num=10000,
+                prev_holder_num=12000,
+                holder_num_change=-2000,
+                holder_num_ratio=Decimal("-16.67"),
+                avg_market_cap=Decimal(200000),
+                notice_date=CAPITAL_DAY,
+                source="test",
+            )
+        )
         db.add_all(
             [
                 NorthboundFlow(
@@ -134,6 +184,19 @@ async def _cleanup() -> None:
                 NorthboundFlow.trade_date == CAPITAL_DAY
             )
         )
+        await db.execute(
+            delete(DragonTigerDetail).where(
+                DragonTigerDetail.trade_date == CAPITAL_DAY
+            )
+        )
+        await db.execute(
+            delete(BlockTrade).where(BlockTrade.trade_date == CAPITAL_DAY)
+        )
+        await db.execute(
+            delete(ShareholderCount).where(
+                ShareholderCount.symbol.in_(SYMBOLS)
+            )
+        )
         await db.commit()
 
 
@@ -169,5 +232,18 @@ async def test_industry_overview_and_stock_profile(client):
         assert (
             capital_body["top_margin_net_buy"][0]["symbol"] == "999101.SH"
         )
+        assert body["shareholder"]["holder_num"] == 10000
+        assert body["dragon_tiger"][0]["net_amount"] == 1000000.0
+        assert body["block_trades"][0]["premium_ratio"] == -2.5
+
+        dragon = await client.get("/api/market/dragon-tiger")
+        assert dragon.status_code == 200
+        assert dragon.json()["rows"][0]["explanation"] == "测试上榜原因"
+        blocks = await client.get("/api/market/block-trades")
+        assert blocks.status_code == 200
+        assert blocks.json()["rows"][0]["deal_amount"] == 1950000.0
+        holders = await client.get("/api/market/shareholders")
+        assert holders.status_code == 200
+        assert holders.json()["items"][0]["holder_num"] == 10000
     finally:
         await _cleanup()

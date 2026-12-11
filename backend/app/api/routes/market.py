@@ -4,12 +4,15 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_db
 from app.core.config import settings
 from app.services.market_data import (
+    get_block_trades_from_db,
     get_capital_overview_from_db,
     get_data_status,
+    get_dragon_tiger_from_db,
     get_industry_overview_from_db,
     get_market_overview_from_db,
     get_rankings_from_db,
     get_sector_overview_from_db,
+    get_shareholders_from_db,
 )
 from app.services.ranking import get_market_overview, get_rankings
 
@@ -53,6 +56,48 @@ async def capital(db: AsyncSession = Depends(get_db)) -> dict:
         raise HTTPException(
             status_code=409,
             detail={"code": "missing_data", "message": "资金面数据尚未同步"},
+        )
+    return payload
+
+
+@router.get("/dragon-tiger")
+async def dragon_tiger(
+    limit: int = Query(default=30, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    payload = await get_dragon_tiger_from_db(db, limit=limit)
+    if payload is None:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "missing_data", "message": "龙虎榜数据尚未同步"},
+        )
+    return payload
+
+
+@router.get("/block-trades")
+async def block_trades(
+    limit: int = Query(default=30, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    payload = await get_block_trades_from_db(db, limit=limit)
+    if payload is None:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "missing_data", "message": "大宗交易数据尚未同步"},
+        )
+    return payload
+
+
+@router.get("/shareholders")
+async def shareholders(
+    limit: int = Query(default=50, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    payload = await get_shareholders_from_db(db, limit=limit)
+    if payload is None:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "missing_data", "message": "股东户数尚未同步"},
         )
     return payload
 
