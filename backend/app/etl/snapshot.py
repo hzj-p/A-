@@ -6,13 +6,14 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import bindparam, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
     DailyBasic,
     DailyQuote,
     FinancialReport,
+    IntradaySnapshot,
     Security,
     StockDailySnapshot,
 )
@@ -171,3 +172,92 @@ async def build_snapshot_for_date(
         rows,
         ["trade_date", "symbol"],
     )
+
+
+async def carry_forward_daily_basic(
+    db: AsyncSession, trade_date: date
+) -> int:
+    """把上一交易日的估值字段带到当天，供盘中快照使用。
+
+    批量报价接口不返回 PE/PB/市值/换手率；盘中先用上一日值占位，
+    收盘完整同步时会用当日真实估值覆盖。
+    """
+
+    previous = await db.scalar(
+        select(DailyBasic.trade_date)
+        .where(DailyBasic.trade_date < trade_date)
+        .order_by(DailyBasic.trade_date.desc())
+        .limit(1)
+    )
+    if previous is None:
+        return 0
+
+    rows = (
+        await db.scalars(
+            select(DailyBasic).where(DailyBasic.trade_date == previous)
+        )
+    ).all()
+    payload = [
+        {
+            "symbol": item.symbol,
+            "trade_date": trade_date,
+            "total_mv": item.total_mv,
+            "circ_mv": item.circ_mv,
+            "turnover_rate": item.turnover_rate,
+            "pe_ttm": item.pe_ttm,
+            "pb": item.pb,
+            "source": "carry",
+        }
+        for item in rows
+    ]
+    return await upsert_rows(
+        db, DailyBasic, payload, ["symbol", "trade_date"]
+    )
+
+
+async def refresh_snapshot_intraday(db: AsyncSession, trade_date: date) -> int:
+    """用最新盘中快照刷新当日选股快照的价量字段。
+
+    只更新 close / pct_chg / amount，不重算 5 日、20 日收益和财务指标，
+    因此可以在盘中高频调用，让榜单和看板跟随行情流动。
+    """
+
+    intraday = (
+        await db.scalars(
+            select(IntradaySnapshot).where(
+                IntradaySnapshot.trade_date == trade_date
+            )
+        )
+    ).all()
+    params = [
+        {
+            "b_trade_date": trade_date,
+            "b_symbol": item.symbol,
+            "v_close": item.latest_price,
+            "v_pct_chg": item.pct_chg,
+            "v_amount": item.amount,
+            "v_price_date": item.trade_date,
+        }
+        for item in intraday
+        if item.latest_price is not None
+    ]
+    if not params:
+        return 0
+
+    table = StockDailySnapshot.__table__
+    stmt = (
+        table.update()
+        .where(
+            table.c.trade_date == bindparam("b_trade_date"),
+            table.c.symbol == bindparam("b_symbol"),
+        )
+        .values(
+            close=bindparam("v_close"),
+            pct_chg=bindparam("v_pct_chg"),
+            amount=bindparam("v_amount"),
+            price_date=bindparam("v_price_date"),
+        )
+    )
+    await db.execute(stmt, params)
+    await db.commit()
+    return len(params)

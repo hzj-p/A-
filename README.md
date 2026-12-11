@@ -6,7 +6,7 @@
 
 - `backend/`：FastAPI + SQLAlchemy（异步）+ JWT 登录 + 积分额度 + PostgreSQL 行情/快照 + DeepSeek 解析 + SSE 对话
 - `frontend/`：Next.js 16 + React 19 + Tailwind + lightweight-charts K 线
-- `docs/`：技术方案设计文档（V1.12）
+- `docs/`：技术方案设计文档（V1.13）
 - `docker-compose.yml`：PostgreSQL 16 + Redis 7（本机已有 PostgreSQL 18 / Memurai，可直接用）
 
 > 本机已切到 PostgreSQL，并用新浪公开接口灌入 **5,224 只沪深股票** 的最新快照，
@@ -109,6 +109,8 @@ API_BASE_URL=http://127.0.0.1:8002 npm run dev
 
 | 能力 | 接口 | 说明 |
 | --- | --- | --- |
+| 首页看板 | 前端 `/dashboard` | 指数、涨跌分布、今日领涨、最新公告、自选一屏汇总 |
+| 常驻数据流 | `python -m app.etl.data_flow` | 盘中定时刷新全市场、收盘建日终快照、定时公告、每周财务；带进程锁和滚动日志 |
 | 健康检查 | `GET /api/health` | 检查数据库与模型配置 |
 | 开发登录 | `POST /api/auth/login` | 手机号 + 固定验证码；写 HttpOnly Cookie |
 | 当前用户/额度 | `GET /api/auth/me`、`GET /api/usage/summary` | 返回套餐、今日/本月剩余积分 |
@@ -291,6 +293,43 @@ backend/scripts/install_minute_poll_task.ps1 # 管理员 PowerShell 注册计划
 ```
 
 计划任务名：`AStockMinutePoll`，登录时启动，失败自动重试。
+
+### 常驻数据流调度器
+
+`data_flow` 把“让数据流动起来”的几件事合成一个常驻进程：
+
+- 交易时段每 300 秒用新浪批量报价接口刷新全市场，只发约 11 个请求，写 `daily_quotes` / `intraday_snapshot`；
+- 行情日期取新浪实时报价里的日期，避免盘中日 K 接口还没有当天 bar 时把价格写到上一交易日；
+- 当天首次刷新会带上上一交易日的估值字段并构建当日快照，之后只回写价格、涨跌幅、成交额，看板、榜单和选股结果跟着盘中变化；
+- 每个交易日 15:10 后走完整同步，补齐当日 PE/PB/市值/换手率并重建完整日终快照（5/20 日收益、财务指标一次算齐）；
+- 每 6 小时同步最近 2 天公告，每周同步一次财务；
+- 用 PostgreSQL advisory lock 防止多个实例重复跑；日志同时写控制台和 `backend/data_flow.log`（5MB 滚动，保留 5 份）。
+
+```bash
+cd backend
+..\.venv\Scripts\python.exe -m app.etl.data_flow
+
+# 测试一轮：强制执行全部任务，跳过财务
+..\.venv\Scripts\python.exe -m app.etl.data_flow --once --force --no-financials
+```
+
+常用参数：
+
+- `--spot-interval 300`：盘中行情刷新间隔（秒）
+- `--eod-time 15:10`：日终快照时间
+- `--announcement-interval 360`：公告同步间隔（分钟）
+- `--announcement-days 2`：每次同步最近几天
+- `--no-financials`：不跑财务同步
+- `--log-file data_flow.log`：日志路径
+
+开机自启：
+
+```text
+backend/scripts/run_data_flow.cmd          # 直接运行
+backend/scripts/install_data_flow_task.ps1 # 管理员 PowerShell 注册计划任务
+```
+
+计划任务名：`AStockDataFlow`，登录时启动，失败自动重试。
 
 ### 全市场历史 K 线回填
 
@@ -492,6 +531,19 @@ K 线图交互：
 - 鼠标悬停会显示该根 K 线的开高低收和成交量；
 - 图表支持滚轮缩放和拖拽平移。
 
+## 首页看板
+
+打开 http://localhost:3000/dashboard ，页面汇总：
+
+- 上证指数、深证成指、沪深 300 的最新价、涨跌幅和成交额；
+- 全市场上涨/下跌/平盘家数与比例条；
+- 今日领涨前 8 名，可直接点进个股 K 线；
+- 最新 5 条公告，点击跳转巨潮原文；
+- 登录后展示自选股前 5 只及涨跌幅。
+
+看板读取现有 `/api/market/overview`、`/api/market/rankings`、`/api/announcements/search` 和 `/api/watchlists`。
+配合 `data_flow` 运行时，盘中每 5 分钟更新一次。
+
 ## 测试
 
 ```bash
@@ -505,6 +557,7 @@ cd backend
 
 1. 补更多报告期财务；
 2. 补用量明细页与公告全文检索；
-3. 补更多榜单与行业板块；
+3. 接入申万/中信行业分类，替换当前按代码推导的板块；
 4. 用新 Alembic 迁移加 JSONB、分区和索引；
-5. 把分钟轮询注册成 Windows 服务/计划任务，开机自启。
+5. 看板支持自定义卡片布局与自选排序；
+6. 提醒触发后增加站内信/邮件/浏览器通知。

@@ -6,6 +6,7 @@ import {
   Database,
   FileText,
   Layers,
+  LayoutDashboard,
   LineChart,
   MessageSquare,
   SlidersHorizontal,
@@ -19,6 +20,7 @@ import type { ReactNode } from "react";
 import QuotaBadge from "./QuotaBadge";
 
 const NAV = [
+  { href: "/dashboard", label: "看板", icon: LayoutDashboard },
   { href: "/chat", label: "AI 对话", icon: MessageSquare },
   { href: "/screener", label: "选股", icon: SlidersHorizontal },
   { href: "/market", label: "市场", icon: LineChart },

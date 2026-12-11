@@ -1,7 +1,21 @@
-import { ArrowRight, LineChart, MessageSquare, SlidersHorizontal, Sparkles } from "lucide-react";
+import {
+  ArrowRight,
+  LayoutDashboard,
+  LineChart,
+  MessageSquare,
+  SlidersHorizontal,
+  Sparkles,
+} from "lucide-react";
 import Link from "next/link";
 
 const cards = [
+  {
+    href: "/dashboard",
+    title: "今日看板",
+    description: "指数、涨跌分布、领涨股和最新公告一屏掌握，盘中数据持续刷新。",
+    icon: LayoutDashboard,
+    accent: "from-slate-800 to-slate-950",
+  },
   {
     href: "/chat",
     title: "AI 对话",
@@ -46,22 +60,22 @@ export default function Home() {
           </p>
           <div className="mt-7 flex flex-wrap gap-3">
             <Link
-              href="/chat"
+              href="/dashboard"
               className="inline-flex items-center gap-2 rounded-xl bg-gradient-to-r from-blue-600 to-indigo-600 px-5 py-3 text-sm font-medium text-white shadow-lg shadow-blue-600/20 transition hover:brightness-105"
             >
-              开始对话
+              进入看板
               <ArrowRight size={16} />
             </Link>
             <Link
-              href="/market"
+              href="/chat"
               className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white/80 px-5 py-3 text-sm font-medium text-slate-700 shadow-sm backdrop-blur transition hover:bg-white"
             >
-              看今日榜单
+              开始对话
             </Link>
           </div>
         </div>
 
-        <div className="mt-12 grid gap-4 sm:grid-cols-3">
+        <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {cards.map((card) => {
             const Icon = card.icon;
             return (

@@ -1,0 +1,271 @@
+"use client";
+
+import {
+  ArrowUpRight,
+  FileText,
+  LayoutDashboard,
+  Star,
+  TrendingUp,
+} from "lucide-react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+
+import AppShell from "@/components/AppShell";
+import StockTable from "@/components/StockTable";
+import { apiGet, ApiError } from "@/lib/api";
+import { formatMoney, formatPct, formatTime, pctColor } from "@/lib/format";
+import type { MarketOverview, RankingResponse } from "@/lib/types";
+
+interface DashboardAnnouncement {
+  id: string;
+  symbol: string;
+  name: string;
+  title: string;
+  announce_time: string;
+  source_url: string;
+}
+
+interface WatchItem {
+  symbol: string;
+  name: string;
+  latest_price: number | null;
+  pct_chg: number | null;
+}
+
+export default function DashboardPage() {
+  const [overview, setOverview] = useState<MarketOverview | null>(null);
+  const [ranking, setRanking] = useState<RankingResponse | null>(null);
+  const [announcements, setAnnouncements] = useState<DashboardAnnouncement[]>(
+    [],
+  );
+  const [watchItems, setWatchItems] = useState<WatchItem[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    Promise.all([
+      apiGet<MarketOverview>("/api/market/overview"),
+      apiGet<RankingResponse>("/api/market/rankings?limit=8"),
+      apiGet<{ items: DashboardAnnouncement[] }>(
+        "/api/announcements/search?page_size=5",
+      ),
+    ])
+      .then(([market, rank, anns]) => {
+        if (!active) return;
+        setOverview(market);
+        setRanking(rank);
+        setAnnouncements(anns.items);
+      })
+      .catch((err) => {
+        if (active) {
+          setError(err instanceof Error ? err.message : "看板数据加载失败");
+        }
+      });
+
+    apiGet<{ items: Array<{ items: WatchItem[] }> }>("/api/watchlists")
+      .then((data) => {
+        if (active) setWatchItems(data.items[0]?.items ?? []);
+      })
+      .catch((err) => {
+        if (active && !(err instanceof ApiError && err.status === 401)) {
+          setWatchItems([]);
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const breadth = overview?.breadth;
+  const total = breadth?.total ?? 0;
+  const up = total ? ((breadth!.advances / total) * 100) : 0;
+  const down = total ? ((breadth!.declines / total) * 100) : 0;
+
+  return (
+    <AppShell>
+      <div className="mx-auto max-w-6xl space-y-6">
+        <header className="flex flex-wrap items-end justify-between gap-3">
+          <div className="flex items-start gap-3">
+            <span className="flex h-11 w-11 items-center justify-center rounded-2xl bg-gradient-to-br from-slate-800 to-slate-950 text-white shadow-lg shadow-slate-900/20">
+              <LayoutDashboard size={20} />
+            </span>
+            <div>
+              <h1 className="text-2xl font-semibold tracking-tight text-slate-900">
+                看板
+              </h1>
+              <p className="mt-1 text-sm text-slate-500">
+                指数、涨跌分布、今日领涨和最新公告集中查看。
+              </p>
+            </div>
+          </div>
+          {overview ? (
+            <span className="rounded-full border border-slate-200 bg-white/80 px-3 py-1.5 text-xs text-slate-500 shadow-sm">
+              数据日 {overview.trade_date}
+            </span>
+          ) : null}
+        </header>
+
+        {error ? (
+          <div className="rounded-xl bg-red-50 px-4 py-3 text-sm text-red-600">
+            {error}
+          </div>
+        ) : null}
+
+        <section className="grid gap-4 sm:grid-cols-3">
+          {overview?.indices.map((index) => (
+            <div
+              key={index.code}
+              className="relative overflow-hidden rounded-2xl border border-slate-200/80 bg-white/90 p-5 shadow-sm backdrop-blur"
+            >
+              <div
+                className={`absolute inset-x-0 top-0 h-1 ${
+                  index.pct_chg >= 0
+                    ? "bg-gradient-to-r from-red-400 to-rose-500"
+                    : "bg-gradient-to-r from-emerald-400 to-green-500"
+                }`}
+              />
+              <div className="text-sm text-slate-500">{index.name}</div>
+              <div className="mt-2 text-2xl font-semibold tabular-nums text-slate-900">
+                {index.price.toFixed(2)}
+              </div>
+              <div className="mt-1 flex items-center justify-between">
+                <span className={`text-sm tabular-nums ${pctColor(index.pct_chg)}`}>
+                  {formatPct(index.pct_chg)}
+                </span>
+                <span className="text-xs text-slate-400">
+                  成交 {formatMoney(index.amount)}
+                </span>
+              </div>
+            </div>
+          ))}
+        </section>
+
+        {breadth ? (
+          <section className="rounded-2xl border border-slate-200/80 bg-white/90 p-5 shadow-sm backdrop-blur">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+              <span className="font-medium text-slate-800">全市场涨跌</span>
+              <span className="text-xs text-slate-400">共 {breadth.total} 只</span>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-4 text-sm">
+              <span className="text-red-600">上涨 {breadth.advances}</span>
+              <span className="text-emerald-600">下跌 {breadth.declines}</span>
+              <span className="text-slate-500">平盘 {breadth.flats}</span>
+            </div>
+            <div className="mt-3 flex h-2 overflow-hidden rounded-full bg-slate-100">
+              <div
+                className="bg-gradient-to-r from-red-400 to-rose-500"
+                style={{ width: `${up}%` }}
+              />
+              <div
+                className="bg-gradient-to-r from-emerald-400 to-green-500"
+                style={{ width: `${down}%` }}
+              />
+            </div>
+          </section>
+        ) : null}
+
+        <div className="grid gap-5 lg:grid-cols-[1.6fr_1fr]">
+          <section className="space-y-3">
+            <div className="flex items-center justify-between">
+              <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+                <TrendingUp size={17} className="text-red-500" />
+                今日领涨
+              </h2>
+              <Link
+                href="/market"
+                className="inline-flex items-center gap-1 text-xs text-blue-600 hover:underline"
+              >
+                查看榜单
+                <ArrowUpRight size={12} />
+              </Link>
+            </div>
+            {ranking ? (
+              <StockTable rows={ranking.rows} />
+            ) : (
+              <div className="rounded-2xl border border-dashed border-slate-300 bg-white/80 p-8 text-center text-sm text-slate-400">
+                加载中…
+              </div>
+            )}
+          </section>
+
+          <div className="space-y-5">
+            <section className="rounded-2xl border border-slate-200/80 bg-white/90 p-4 shadow-sm backdrop-blur">
+              <div className="flex items-center justify-between">
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                  <Star size={15} className="text-amber-500" />
+                  我的自选
+                </h2>
+                <Link
+                  href="/watchlist"
+                  className="text-xs text-blue-600 hover:underline"
+                >
+                  管理
+                </Link>
+              </div>
+              <div className="mt-3 space-y-1.5">
+                {watchItems === null ? (
+                  <p className="text-xs text-slate-400">登录后查看自选</p>
+                ) : watchItems.length === 0 ? (
+                  <p className="text-xs text-slate-400">还没有自选股</p>
+                ) : (
+                  watchItems.slice(0, 5).map((item) => (
+                    <Link
+                      key={item.symbol}
+                      href={`/stocks/${item.symbol}`}
+                      className="flex items-center justify-between rounded-lg px-2 py-1.5 text-sm transition hover:bg-blue-50/50"
+                    >
+                      <span className="truncate text-slate-700">{item.name}</span>
+                      <span
+                        className={`tabular-nums ${pctColor(item.pct_chg)}`}
+                      >
+                        {formatPct(item.pct_chg)}
+                      </span>
+                    </Link>
+                  ))
+                )}
+              </div>
+            </section>
+
+            <section className="rounded-2xl border border-slate-200/80 bg-white/90 p-4 shadow-sm backdrop-blur">
+              <div className="flex items-center justify-between">
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                  <FileText size={15} className="text-cyan-600" />
+                  最新公告
+                </h2>
+                <Link
+                  href="/announcements"
+                  className="text-xs text-blue-600 hover:underline"
+                >
+                  搜索
+                </Link>
+              </div>
+              <div className="mt-2 divide-y divide-slate-100">
+                {announcements.length === 0 ? (
+                  <p className="py-4 text-xs text-slate-400">暂无公告</p>
+                ) : (
+                  announcements.map((item) => (
+                    <a
+                      key={item.id}
+                      href={item.source_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="block rounded-lg px-1 py-2.5 transition hover:bg-blue-50/40"
+                    >
+                      <div className="line-clamp-2 text-xs leading-5 text-slate-700">
+                        {item.title}
+                      </div>
+                      <div className="mt-0.5 text-[10px] text-slate-400">
+                        {item.symbol} · {formatTime(item.announce_time)}
+                      </div>
+                    </a>
+                  ))
+                )}
+              </div>
+            </section>
+          </div>
+        </div>
+      </div>
+    </AppShell>
+  );
+}
