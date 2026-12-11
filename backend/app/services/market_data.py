@@ -1,0 +1,757 @@
+"""从数据库读取行情、快照与 K 线。
+
+接口层优先读数据库；数据库为空时再回退到 mock，方便无 token 启动。
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from datetime import UTC, date, datetime, timedelta, timezone
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.core.config import settings
+from app.db.models import (
+    Announcement,
+    DailyBasic,
+    DailyQuote,
+    FinancialReport,
+    IndexQuote,
+    IntradaySnapshot,
+    MinuteQuote,
+    Security,
+    StockDailySnapshot,
+)
+
+METRIC_FIELDS = {"pct_chg", "amount", "turnover_rate", "total_mv"}
+CHINA_TZ = timezone(timedelta(hours=8))
+
+
+def _float(value: Decimal | None) -> float | None:
+    return float(value) if value is not None else None
+
+
+def _adjusted_price(value: Decimal | None, ratio: Decimal) -> float | None:
+    return float(value * ratio) if value is not None else None
+
+
+def _beijing_iso(value: datetime) -> str:
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    return value.astimezone(CHINA_TZ).isoformat()
+
+
+async def latest_snapshot_date(db: AsyncSession) -> date | None:
+    return await db.scalar(select(func.max(StockDailySnapshot.trade_date)))
+
+
+async def get_data_status(db: AsyncSession) -> dict[str, Any]:
+    tables = {
+        "securities": Security,
+        "daily_quotes": DailyQuote,
+        "daily_basic": DailyBasic,
+        "financial_reports": FinancialReport,
+        "announcements": Announcement,
+        "index_quotes": IndexQuote,
+        "minute_quotes": MinuteQuote,
+        "intraday_snapshot": IntradaySnapshot,
+        "stock_daily_snapshot": StockDailySnapshot,
+    }
+    counts: dict[str, int] = {}
+    for name, model in tables.items():
+        counts[name] = int(
+            await db.scalar(select(func.count()).select_from(model)) or 0
+        )
+
+    sources = (
+        await db.scalars(select(DailyQuote.source).distinct())
+    ).all()
+    latest_quote = await db.scalar(select(func.max(DailyQuote.trade_date)))
+    latest_snapshot = await db.scalar(
+        select(func.max(StockDailySnapshot.trade_date))
+    )
+    latest_intraday = await db.scalar(
+        select(func.max(IntradaySnapshot.trade_date))
+    )
+
+    return {
+        "database": "postgresql"
+        if settings.database_url.startswith("postgresql")
+        else "sqlite",
+        "database_url": settings.database_url.split("@")[-1],
+        "tables": counts,
+        "sources": list(sources),
+        "latest_quote_date": latest_quote.isoformat() if latest_quote else None,
+        "latest_snapshot_date": latest_snapshot.isoformat()
+        if latest_snapshot
+        else None,
+        "latest_intraday_date": latest_intraday.isoformat()
+        if latest_intraday
+        else None,
+    }
+
+
+async def compare_stocks_from_db(
+    db: AsyncSession,
+    symbols: list[str],
+    days: int = 120,
+    adjust: str = "qfq",
+) -> dict[str, Any] | None:
+    normalized = list(
+        dict.fromkeys(item.strip().upper() for item in symbols if item.strip())
+    )[:6]
+    if len(normalized) < 2:
+        return None
+
+    latest = await latest_snapshot_date(db)
+    if latest is None:
+        return None
+
+    start = latest - timedelta(days=max(days * 2, 120))
+    quotes = (
+        await db.scalars(
+            select(DailyQuote)
+            .where(
+                DailyQuote.symbol.in_(normalized),
+                DailyQuote.trade_date <= latest,
+                DailyQuote.trade_date >= start,
+            )
+            .order_by(DailyQuote.symbol.asc(), DailyQuote.trade_date.asc())
+        )
+    ).all()
+
+    by_symbol: dict[str, list[DailyQuote]] = defaultdict(list)
+    for quote in quotes:
+        by_symbol[quote.symbol].append(quote)
+
+    snapshots = (
+        await db.scalars(
+            select(StockDailySnapshot).where(
+                StockDailySnapshot.trade_date == latest,
+                StockDailySnapshot.symbol.in_(normalized),
+            )
+        )
+    ).all()
+    snapshot_map = {row.symbol: row for row in snapshots}
+
+    date_sets = [
+        {quote.trade_date for quote in by_symbol.get(symbol, [])}
+        for symbol in normalized
+        if by_symbol.get(symbol)
+    ]
+    if not date_sets:
+        return None
+    common_dates = sorted(set.intersection(*date_sets))[-days:]
+    if len(common_dates) < 2:
+        return None
+
+    stocks = []
+    missing: list[str] = []
+    for symbol in normalized:
+        series = by_symbol.get(symbol, [])
+        if not series:
+            missing.append(symbol)
+            continue
+        close_by_date = {
+            quote.trade_date: quote.close
+            for quote in series
+            if quote.close is not None
+        }
+        factor_by_date = {
+            quote.trade_date: (quote.adj_factor or Decimal("1"))
+            for quote in series
+        }
+        latest_factor = factor_by_date.get(series[-1].trade_date) or Decimal("1")
+        adjusted: dict[date, Decimal] = {}
+        for trade_date, close in close_by_date.items():
+            factor = factor_by_date.get(trade_date) or Decimal("1")
+            if adjust == "qfq" and latest_factor != 0:
+                adjusted[trade_date] = close * factor / latest_factor
+            elif adjust == "hfq":
+                adjusted[trade_date] = close * factor
+            else:
+                adjusted[trade_date] = close
+
+        base = adjusted.get(common_dates[0])
+        if base is None or base == 0:
+            missing.append(symbol)
+            continue
+        points = [
+            {
+                "date": trade_date.isoformat(),
+                "value": round(float(adjusted[trade_date] / base * 100), 4),
+            }
+            for trade_date in common_dates
+            if trade_date in adjusted
+        ]
+        if len(points) < 2:
+            missing.append(symbol)
+            continue
+
+        snapshot = snapshot_map.get(symbol)
+        stocks.append(
+            {
+                "symbol": symbol,
+                "name": snapshot.name if snapshot else symbol,
+                "latest_price": _float(snapshot.close) if snapshot else None,
+                "pct_chg": _float(snapshot.pct_chg) if snapshot else None,
+                "pe_ttm": _float(snapshot.pe_ttm) if snapshot else None,
+                "pb": _float(snapshot.pb) if snapshot else None,
+                "roe": _float(snapshot.roe) if snapshot else None,
+                "revenue_yoy": _float(snapshot.revenue_yoy) if snapshot else None,
+                "net_profit_yoy": _float(snapshot.net_profit_yoy)
+                if snapshot
+                else None,
+                "total_mv": _float(snapshot.total_mv) if snapshot else None,
+                "series": points,
+            }
+        )
+
+    if len(stocks) < 2:
+        return None
+    return {
+        "trade_date": latest.isoformat(),
+        "days": len(common_dates),
+        "adjust": adjust,
+        "stocks": stocks,
+        "missing": missing,
+    }
+
+
+async def get_market_overview_from_db(
+    db: AsyncSession,
+) -> dict[str, Any] | None:
+    trade_date = await latest_snapshot_date(db)
+    if trade_date is None:
+        return None
+
+    pct_values = (
+        await db.scalars(
+            select(StockDailySnapshot.pct_chg).where(
+                StockDailySnapshot.trade_date == trade_date
+            )
+        )
+    ).all()
+    total = len(pct_values)
+    advances = sum(
+        1 for value in pct_values if value is not None and value > 0
+    )
+    declines = sum(
+        1 for value in pct_values if value is not None and value < 0
+    )
+    flats = total - advances - declines
+
+    index_rows = (await db.scalars(select(IndexQuote))).all()
+    if not index_rows:
+        return None
+    latest_by_code: dict[str, IndexQuote] = {}
+    for row in sorted(index_rows, key=lambda item: item.trade_date):
+        latest_by_code[row.code] = row
+
+    indices = []
+    for code in ("SH000001", "SZ399001", "SH000300"):
+        row = latest_by_code.get(code)
+        if row is None:
+            continue
+        indices.append(
+            {
+                "code": row.code,
+                "name": row.name,
+                "price": _float(row.price) or 0,
+                "pct_chg": _float(row.pct_chg) or 0,
+                "amount": _float(row.amount) or 0,
+            }
+        )
+    if not indices:
+        return None
+
+    return {
+        "trade_date": trade_date.isoformat(),
+        "quote_level": "eod",
+        "indices": indices,
+        "breadth": {
+            "advances": advances,
+            "declines": declines,
+            "flats": flats,
+            "total": total,
+        },
+        "note": "指数为最新行情，涨跌家数为最近交易日快照",
+    }
+
+
+async def get_rankings_from_db(
+    db: AsyncSession,
+    metric: str = "pct_chg",
+    mode: str = "eod",
+    limit: int = 20,
+    exclude_st: bool = True,
+) -> dict[str, Any] | None:
+    trade_date = await latest_snapshot_date(db)
+    if trade_date is None:
+        return None
+
+    snapshot_rows = (
+        await db.scalars(
+            select(StockDailySnapshot).where(
+                StockDailySnapshot.trade_date == trade_date
+            )
+        )
+    ).all()
+    if not snapshot_rows:
+        return None
+
+    intraday_map: dict[str, IntradaySnapshot] = {}
+    warning = None
+    if mode == "intraday":
+        intraday_rows = (
+            await db.scalars(
+                select(IntradaySnapshot).where(
+                    IntradaySnapshot.trade_date == trade_date
+                )
+            )
+        ).all()
+        intraday_map = {row.symbol: row for row in intraday_rows}
+        if not intraday_map:
+            warning = "盘中数据不可用，已回退日终"
+            mode = "eod"
+
+    rows: list[dict[str, Any]] = []
+    for item in snapshot_rows:
+        if exclude_st and item.is_st:
+            continue
+        if item.trade_status != "trading":
+            continue
+
+        intraday = intraday_map.get(item.symbol)
+        latest_price = intraday.latest_price if intraday else item.close
+        pct_chg = intraday.pct_chg if intraday else item.pct_chg
+        amount = intraday.amount if intraday else item.amount
+        quote_level = intraday.quote_level if intraday else "eod"
+        source = intraday.source if intraday else item.source
+        price_time = (
+            _beijing_iso(intraday.price_time)
+            if intraday
+            else f"{trade_date.isoformat()}T15:00:00+08:00"
+        )
+
+        rows.append(
+            {
+                "symbol": item.symbol,
+                "code": item.symbol.split(".")[0],
+                "name": item.name,
+                "market": item.market,
+                "board": item.board,
+                "is_st": item.is_st,
+                "trade_status": item.trade_status,
+                "latest_price": _float(latest_price),
+                "close": _float(item.close),
+                "pct_chg": _float(pct_chg),
+                "amount": _float(amount),
+                "turnover_rate": _float(item.turnover_rate),
+                "total_mv": _float(item.total_mv),
+                "circ_mv": _float(item.circ_mv),
+                "pe_ttm": _float(item.pe_ttm),
+                "pb": _float(item.pb),
+                "roe": _float(item.roe),
+                "revenue_yoy": _float(item.revenue_yoy),
+                "net_profit_yoy": _float(item.net_profit_yoy),
+                "ret_5d": _float(item.ret_5d),
+                "ret_20d": _float(item.ret_20d),
+                "price_time": price_time,
+                "quote_level": quote_level,
+                "source": source,
+            }
+        )
+
+    sort_field = metric if metric in METRIC_FIELDS else "pct_chg"
+    rows.sort(
+        key=lambda row: (
+            row.get(sort_field) is None,
+            -(row.get(sort_field) or 0),
+            row["symbol"],
+        )
+    )
+    total = len(rows)
+    rows = rows[:limit]
+
+    return {
+        "trade_date": trade_date.isoformat(),
+        "mode": mode,
+        "quote_level": "minute" if intraday_map else "eod",
+        "price_time": rows[0]["price_time"]
+        if rows
+        else f"{trade_date.isoformat()}T15:00:00+08:00",
+        "source": rows[0]["source"] if rows else "unknown",
+        "total": total,
+        "rows": rows,
+        "warnings": [warning] if warning else [],
+    }
+
+
+async def get_stock_from_db(
+    db: AsyncSession, symbol: str
+) -> dict[str, Any] | None:
+    trade_date = await latest_snapshot_date(db)
+    if trade_date is None:
+        return None
+
+    item = await db.scalar(
+        select(StockDailySnapshot).where(
+            StockDailySnapshot.trade_date == trade_date,
+            StockDailySnapshot.symbol == symbol.upper(),
+        )
+    )
+    if item is None:
+        return None
+
+    return {
+        "symbol": item.symbol,
+        "code": item.symbol.split(".")[0],
+        "name": item.name,
+        "market": item.market,
+        "board": item.board,
+        "is_st": item.is_st,
+        "trade_status": item.trade_status,
+        "latest_price": _float(item.close),
+        "pct_chg": _float(item.pct_chg),
+        "amount": _float(item.amount),
+        "turnover_rate": _float(item.turnover_rate),
+        "total_mv": _float(item.total_mv),
+        "circ_mv": _float(item.circ_mv),
+        "pe_ttm": _float(item.pe_ttm),
+        "pb": _float(item.pb),
+        "roe": _float(item.roe),
+        "revenue_yoy": _float(item.revenue_yoy),
+        "net_profit_yoy": _float(item.net_profit_yoy),
+        "ret_5d": _float(item.ret_5d),
+        "ret_20d": _float(item.ret_20d),
+        "price_time": f"{trade_date.isoformat()}T15:00:00+08:00",
+        "quote_level": "eod",
+        "source": item.source,
+        "trade_date": trade_date.isoformat(),
+        "financials": {
+            "report_period": None,
+            "roe": _float(item.roe),
+            "revenue_yoy": _float(item.revenue_yoy),
+            "net_profit_yoy": _float(item.net_profit_yoy),
+        },
+    }
+
+
+async def get_kline_from_db(
+    db: AsyncSession,
+    symbol: str,
+    limit: int = 120,
+    adjust: str = "none",
+) -> list[dict[str, Any]]:
+    items = (
+        await db.scalars(
+            select(DailyQuote)
+            .where(DailyQuote.symbol == symbol.upper())
+            .order_by(DailyQuote.trade_date.desc())
+            .limit(limit)
+        )
+    ).all()
+    if not items:
+        return []
+
+    items = list(reversed(items))
+    latest_factor = items[-1].adj_factor or Decimal(1)
+    bars = []
+    for item in items:
+        factor = item.adj_factor or Decimal(1)
+        ratio = Decimal(1)
+        if adjust == "qfq" and latest_factor != 0:
+            ratio = factor / latest_factor
+        elif adjust == "hfq":
+            ratio = factor
+
+        bars.append(
+            {
+                "date": item.trade_date.isoformat(),
+                "open": _adjusted_price(item.open, ratio),
+                "high": _adjusted_price(item.high, ratio),
+                "low": _adjusted_price(item.low, ratio),
+                "close": _adjusted_price(item.close, ratio),
+                "volume": item.volume,
+                "amount": _float(item.amount),
+            }
+        )
+    return bars
+
+
+async def get_minute_kline_from_db(
+    db: AsyncSession,
+    symbol: str,
+    limit: int = 600,
+) -> list[dict[str, Any]]:
+    items = (
+        await db.scalars(
+            select(MinuteQuote)
+            .where(MinuteQuote.symbol == symbol.upper())
+            .order_by(MinuteQuote.bar_time.desc())
+            .limit(limit)
+        )
+    ).all()
+    items = list(reversed(items))
+    return [
+        {
+            "date": _beijing_iso(item.bar_time).replace("T", " ")[:19],
+            "open": _float(item.open),
+            "high": _float(item.high),
+            "low": _float(item.low),
+            "close": _float(item.close),
+            "volume": item.volume,
+            "amount": _float(item.amount),
+            "source": item.source,
+        }
+        for item in items
+    ]
+
+
+async def get_financials_from_db(
+    db: AsyncSession, symbol: str
+) -> dict[str, Any] | None:
+    trade_date = await latest_snapshot_date(db)
+    if trade_date is None:
+        return None
+    item = await db.scalar(
+        select(StockDailySnapshot).where(
+            StockDailySnapshot.trade_date == trade_date,
+            StockDailySnapshot.symbol == symbol.upper(),
+        )
+    )
+    if item is None:
+        return None
+
+    report = await db.scalar(
+        select(FinancialReport)
+        .where(
+            FinancialReport.symbol == symbol.upper(),
+            FinancialReport.announce_date <= trade_date,
+        )
+        .order_by(
+            FinancialReport.report_period.desc(),
+            FinancialReport.announce_date.desc(),
+            FinancialReport.revision_no.desc(),
+        )
+        .limit(1)
+    )
+    return {
+        "symbol": item.symbol,
+        "report_period": report.report_period.isoformat() if report else None,
+        "announce_date": report.announce_date.isoformat()
+        if report and report.announce_date
+        else None,
+        "roe": _float(report.roe if report else item.roe),
+        "revenue_yoy": _float(report.revenue_yoy if report else item.revenue_yoy),
+        "net_profit_yoy": _float(
+            report.net_profit_yoy if report else item.net_profit_yoy
+        ),
+        "pe_ttm": _float(item.pe_ttm),
+        "pb": _float(item.pb),
+    }
+
+
+async def search_announcements_from_db(
+    db: AsyncSession,
+    keyword: str | None = None,
+    symbol: str | None = None,
+    start: date | None = None,
+    end: date | None = None,
+    page: int = 1,
+    page_size: int = 20,
+) -> dict[str, Any]:
+    page = max(1, page)
+    page_size = max(1, min(page_size, 100))
+    conditions = []
+
+    keyword = (keyword or "").strip()
+    if keyword:
+        conditions.append(Announcement.title.ilike(f"%{keyword}%"))
+
+    if symbol:
+        text = symbol.strip().upper()
+        if "." in text:
+            conditions.append(Announcement.symbol == text)
+        else:
+            conditions.append(
+                Announcement.symbol.like(f"{text}.%")
+            )
+
+    if start is not None:
+        conditions.append(
+            Announcement.announce_time
+            >= datetime.combine(
+                start, datetime.min.time(), tzinfo=CHINA_TZ
+            )
+        )
+    if end is not None:
+        conditions.append(
+            Announcement.announce_time
+            < datetime.combine(
+                end + timedelta(days=1),
+                datetime.min.time(),
+                tzinfo=CHINA_TZ,
+            )
+        )
+
+    total = int(
+        await db.scalar(
+            select(func.count())
+            .select_from(Announcement)
+            .where(*conditions)
+        )
+        or 0
+    )
+    rows = (
+        await db.execute(
+            select(Announcement, Security.name)
+            .outerjoin(Security, Security.symbol == Announcement.symbol)
+            .where(*conditions)
+            .order_by(Announcement.announce_time.desc())
+            .offset((page - 1) * page_size)
+            .limit(page_size)
+        )
+    ).all()
+
+    return {
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "items": [
+            {
+                "id": str(item.id),
+                "symbol": item.symbol,
+                "name": name or item.symbol,
+                "title": item.title,
+                "announce_time": _beijing_iso(item.announce_time),
+                "source": item.source,
+                "source_url": item.source_url,
+                "category": item.category,
+            }
+            for item, name in rows
+        ],
+    }
+
+
+async def get_announcements_from_db(
+    db: AsyncSession, symbol: str, limit: int = 20
+) -> list[dict[str, Any]]:
+    rows = (
+        await db.scalars(
+            select(Announcement)
+            .where(Announcement.symbol == symbol.upper())
+            .order_by(Announcement.announce_time.desc())
+            .limit(limit)
+        )
+    ).all()
+    return [
+        {
+            "id": str(item.id),
+            "symbol": item.symbol,
+            "title": item.title,
+            "announce_time": _beijing_iso(item.announce_time),
+            "source": item.source,
+            "source_url": item.source_url,
+            "category": item.category,
+        }
+        for item in rows
+    ]
+
+
+def _compare(value: Any, op: str, target: Any, bounds: str = "inclusive") -> bool:
+    if value is None:
+        return False
+    if op == "eq":
+        return value == target
+    if op == "ne":
+        return value != target
+    if op == "gt":
+        return value > target
+    if op == "gte":
+        return value >= target
+    if op == "lt":
+        return value < target
+    if op == "lte":
+        return value <= target
+    if op == "in":
+        return value in target
+    if op == "not_in":
+        return value not in target
+    if op == "contains":
+        return str(target) in str(value)
+    if op == "between" and isinstance(target, list) and len(target) == 2:
+        low, high = target
+        if bounds == "exclusive":
+            return low < value < high
+        if bounds == "left_open":
+            return low < value <= high
+        if bounds == "right_open":
+            return low <= value < high
+        return low <= value <= high
+    return False
+
+
+async def query_screener_from_db(
+    db: AsyncSession,
+    dsl: dict[str, Any],
+    page: int = 1,
+    page_size: int = 20,
+) -> dict[str, Any] | None:
+    rankings = await get_rankings_from_db(
+        db,
+        metric="total_mv",
+        mode="eod",
+        limit=10000,
+        exclude_st=False,
+    )
+    if rankings is None:
+        return None
+
+    rows = rankings["rows"]
+    for item in dsl.get("filters", []):
+        field = item.get("field")
+        op = item.get("op")
+        value = item.get("value")
+        bounds = item.get("bounds", "inclusive")
+        if not field or not op:
+            continue
+        rows = [row for row in rows if _compare(row.get(field), op, value, bounds)]
+
+    sort_items = dsl.get("sort") or [{"field": "total_mv", "direction": "desc"}]
+    sort_field = sort_items[0].get("field", "total_mv")
+    direction = sort_items[0].get("direction", "desc")
+    if direction == "desc":
+        rows.sort(
+            key=lambda row: (
+                row.get(sort_field) is None,
+                -(row.get(sort_field) or 0),
+                row["symbol"],
+            )
+        )
+    else:
+        rows.sort(
+            key=lambda row: (
+                row.get(sort_field) is None,
+                row.get(sort_field) or 0,
+                row["symbol"],
+            )
+        )
+
+    total = len(rows)
+    start = (max(1, page) - 1) * page_size
+    return {
+        "trade_date": rankings["trade_date"],
+        "snapshot_id": f"db-{rankings['trade_date']}",
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "rows": rows[start : start + page_size],
+        "warnings": rankings["warnings"],
+        "missing_count": 0,
+        "elapsed_ms": 1,
+    }

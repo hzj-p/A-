@@ -1,0 +1,507 @@
+# A 股研究助手
+
+用自然语言查行情、筛股票、看榜单，再从结果进入个股页核对数据与公告。
+
+当前仓库是 P0 骨架：
+
+- `backend/`：FastAPI + SQLAlchemy（异步）+ JWT 登录 + 积分额度 + PostgreSQL 行情/快照 + DeepSeek 解析 + SSE 对话
+- `frontend/`：Next.js 16 + React 19 + Tailwind + lightweight-charts K 线
+- `docs/`：技术方案设计文档（V1.11）
+- `docker-compose.yml`：PostgreSQL 16 + Redis 7（本机已有 PostgreSQL 18 / Memurai，可直接用）
+
+> 本机已切到 PostgreSQL，并用新浪公开接口灌入 **5,224 只沪深股票** 的最新快照，
+> 其中 200 只预拉了 120 个交易日历史，其余股票打开个股页时按需拉取。
+> 对话已接入 DeepSeek：模型解析问句生成受控 DSL，后端确定性执行查询，再由模型基于结构化结果写自然回答。
+> 没有网络/数据源时可以用 `--demo` 灌 mock 数据；接口契约不变。
+
+## 目录
+
+```text
+.
+├── backend/
+│   ├── app/
+│   │   ├── api/routes/      # health / auth / chat / market / screener / stocks / usage
+│   │   ├── core/            # 配置、JWT
+│   │   ├── db/              # 模型、会话、种子数据
+│   │   ├── schemas/         # 请求/响应模型
+│   │   ├── services/        # 额度、榜单、数据库读取、LLM 网关
+│   │   ├── etl/             # Tushare / 新浪 / demo 数据同步、快照构建
+│   │   ├── main.py
+│   │   └── mock_data.py
+│   ├── tests/
+│   ├── pyproject.toml
+│   └── .env.example
+├── frontend/
+│   └── src/app/             # App Router 页面
+├── docs/
+│   └── A股研究助手-技术方案设计文档.md
+├── docker-compose.yml
+└── README.md
+```
+
+## 快速开始
+
+一键启动（推荐，自动开两个窗口）：
+
+```text
+双击项目根目录的 start-dev.cmd
+```
+
+后端固定 `8001`，前端固定 `3000`；`frontend/.env.local` 已把 `/api` 代理到 8001。
+
+### 1. 后端
+
+项目根目录已有 `.venv`，直接安装依赖：
+
+```bash
+# 在项目根目录
+.venv/Scripts/python.exe -m pip install -e "backend[dev]"
+```
+
+启动（本机 8000 被其他项目占用，统一用 8001）：
+
+```bash
+cd backend
+..\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8001
+```
+
+也可以直接运行 `backend\scripts\run_api.cmd`。
+
+- API 文档：http://localhost:8001/docs
+- 健康检查：http://localhost:8001/api/health
+- 首次启动会自动建表并写入套餐。
+- 本机 `backend/.env` 已指向 PostgreSQL `astock` 库；换机器时复制 `.env.example`。
+
+### 2. 前端
+
+```bash
+cd frontend
+npm install        # 首次已安装可跳过
+npm run dev
+```
+
+打开 http://localhost:3000 。
+
+前端通过 `next.config.ts` 将 `/api/*` 代理到 `http://127.0.0.1:8001`（`frontend/.env.local` 也写好了），所以登录 Cookie 同源可用。
+
+如果换端口：
+
+```bash
+# 终端 1：后端换到 8002
+cd backend
+..\.venv\Scripts\python.exe -m uvicorn app.main:app --reload --port 8002
+
+# 终端 2：前端指向 8002
+cd frontend
+API_BASE_URL=http://127.0.0.1:8002 npm run dev
+```
+
+### 3. 开发登录
+
+开发环境不接短信，验证码固定为 `123456`：
+
+- 手机号：任意 11 位，例如 `13800000000`
+- 验证码：`123456`
+
+登录后访问 `/chat`；未登录调用 `/api/chat` 会返回 401。
+
+## 已实现的骨架能力
+
+| 能力 | 接口 | 说明 |
+| --- | --- | --- |
+| 健康检查 | `GET /api/health` | 检查数据库与模型配置 |
+| 开发登录 | `POST /api/auth/login` | 手机号 + 固定验证码；写 HttpOnly Cookie |
+| 当前用户/额度 | `GET /api/auth/me`、`GET /api/usage/summary` | 返回套餐、今日/本月剩余积分 |
+| 对话 | `POST /api/chat` | 登录 + 扣 1 积分；SSE 返回 status/plan/table/citations/delta/done |
+| 对话历史 | `GET /api/sessions`、`GET /api/sessions/{id}/messages`、`PATCH/DELETE /api/sessions/{id}` | 侧栏列出会话，可切回历史并恢复消息、表格；支持重命名和删除 |
+| 榜单 | `GET /api/market/rankings` | 涨幅/成交额/换手率/市值；默认排除 ST |
+| 市场概览 | `GET /api/market/overview` | 三大指数真实行情 + 全市场涨跌家数；指数来自新浪，家数来自快照 |
+| 条件选股 | `GET /api/screener/fields`、`POST /api/screener/query` | 多条件组合、排序、分页；默认排除 ST |
+| 表格导出 | `POST /api/screener/export` | 按当前条件导出全部命中为 CSV；带 BOM，Excel 打开中文不乱码 |
+| 跨股比较 | `GET /api/stocks/compare` | 2–6 只股票按同一基准归一化为 100，比较多日走势与估值/财务指标 |
+| 个股 | `GET /api/stocks/search`、`GET /api/stocks/{symbol}` | 行情、K 线、财务优先读数据库 |
+| K 线图 | 个股页 | 日 K + 分钟 K，lightweight-charts 蜡烛图 + 成交量；日 K 支持前复权/后复权 |
+| 分钟行情 | `GET /api/stocks/{symbol}/kline?period=1m` | 1 分钟 K 线，按需拉取并缓存，页面每分钟自动刷新 |
+| 财务数据 | `GET /api/stocks/{symbol}/financials` | 报告期、披露时间、ROE、营收/净利润同比 |
+| 公告 | `GET /api/stocks/{symbol}/announcements` | 巨潮公告标题、时间、原文链接 |
+| 公告搜索 | `GET /api/announcements/search` | 关键词/证券代码/日期范围检索，分页，原文链接 |
+| 数据查看 | 前端 `/data`、`GET /api/market/data-status` | 表数量、最新日期、数据源、涨幅榜 |
+| 自选 | `GET/POST/DELETE /api/watchlists...` | 登录后添加/移除自选，显示最新价与涨跌幅 |
+| 保存问句 | `GET/POST/PATCH/DELETE /api/saved-queries...` | 保存条件、重跑最新快照、删除 |
+| 用量流水 | `GET /api/usage/ledger` | 最近 20 条积分流水 |
+
+## 对话历史
+
+- `/chat` 左侧是会话历史侧栏，支持“新对话”；
+- 点击历史会话会加载该会话的全部消息，包含当时的表格；
+- 会话按最后活跃时间倒序；
+- 会话可内联重命名（回车保存、Esc 取消）；
+- 每条会话可删除；删除当前会话会回到新对话；
+- 消息和表格数据按用户隔离。
+
+## 自选与保存问句
+
+登录后：
+
+- `/watchlist` 添加/移除自选股，显示最新价、涨跌幅；
+- 选股页查询后可输入名称保存当前条件；
+- `/watchlist` 可重跑保存问句，结果直接在当前页展示；
+- 所有自选、保存问句按用户隔离，重复添加同一证券只保留一条。
+
+## 数据落库（ETL）
+
+### 免费真实数据：新浪公开接口（当前已用）
+
+不需要 token，适合先把真实数据跑通。
+
+**全市场最新快照 + 前 200 只历史**：
+
+```bash
+cd backend
+..\.venv\Scripts\python.exe -m app.etl.run --sina --limit 6000 --history-limit 200 --history-days 120
+```
+
+当前已灌入：
+
+- **5,224 只沪深证券**（全市场最新快照）
+- **约 2.9 万条日线**（前 200 只 × 120 个交易日，按需拉取会继续增加）
+- 5,224 条每日估值、5,224 条盘中最新快照、5,224 条日终选股快照
+- **3,023 条财务报告**（东财数据中心，2026 Q3）
+- **1,392 条公告**（巨潮资讯，最近 7 天）
+- **3 条指数行情**（上证、深证、沪深 300）
+- **3,600 条 1 分钟 K 线**（600519、000001、002594 各 1200 根，其他按需拉取）
+
+参数：
+
+- `--limit`：拉多少只证券，`6000` 基本覆盖沪深全市场
+- `--history-limit`：预拉多少只股票的历史 K 线，默认 200；其余股票打开个股页时按需拉取
+- `--history-days`：历史交易日数量，默认 120
+- 默认只拉沪深；`--include-bj` 才包含北交所
+- 数据来自新浪公开行情接口，仅用于开发/原型；正式生产请换成有授权的数据源
+
+**按需 K 线**：打开某只股票时，如果数据库里只有最新一条，会从新浪拉 120 天历史并写入数据库；
+第二次访问直接读库。
+
+### 数据放在哪里、怎么查看
+
+数据库：**PostgreSQL 18**，`127.0.0.1:5432`，库名 `astock`。
+
+PostgreSQL 数据目录：`D:\software\PostgreSQL\data`。
+
+核心表：
+
+| 表 | 内容 |
+| --- | --- |
+| `securities` | 证券主表 |
+| `daily_quotes` | 日线行情 |
+| `daily_basic` | 每日估值 |
+| `financial_reports` | 财务报告（报告期/披露时间/ROE/同比） |
+| `announcements` | 公告元数据 + 原文链接 |
+| `minute_quotes` | 1 分钟 K 线（按需缓存） |
+| `intraday_snapshot` | 盘中最新快照 |
+| `stock_daily_snapshot` | 日终选股快照 |
+| `usage_ledger` | 模型积分流水 |
+
+查看方式：
+
+1. 前端页面：http://localhost:3000/data
+2. 命令行概况：
+
+```bash
+cd backend
+..\.venv\Scripts\python.exe -m app.etl.status
+```
+
+3. 接口：`GET http://localhost:8000/api/market/data-status`
+4. pgAdmin 4：`D:\software\PostgreSQL\pgsql\pgAdmin 4`
+5. psql：
+
+```powershell
+$env:PGPASSFILE = "D:\software\PostgreSQL\pgpass.conf"
+& "D:\software\PostgreSQL\pgsql\bin\psql.exe" -h 127.0.0.1 -U postgres -d astock
+```
+
+连接密码在 `backend/.env` 里，`.env` 不会提交到代码仓库。
+
+### 财务数据：东方财富数据中心
+
+一次拉某个报告期的全市场财务数据（营收、净利润、ROE、同比），并重建最新快照：
+
+```bash
+cd backend
+..\.venv\Scripts\python.exe -m app.etl.run --financials --report-date 2026-09-30
+```
+
+### 公告：巨潮资讯
+
+拉最近 N 天的公告标题、披露时间与原文链接，不镜像全文：
+
+```bash
+cd backend
+..\.venv\Scripts\python.exe -m app.etl.run --announcements --announcement-days 7 --announcement-max-pages 50
+```
+
+### 分钟 K 线：新浪公开接口
+
+按需预拉指定股票最近 5 个交易日的 1 分钟 K 线：
+
+```bash
+cd backend
+..\.venv\Scripts\python.exe -m app.etl.run --minute --symbols 600519.SH,000001.SZ --minute-days 5
+```
+
+不指定 `--symbols` 时取市值前 20 只。个股页打开分钟 K 时也会自动按需拉取并缓存；
+盘中每 60 秒刷新一次。
+
+### 后端分钟轮询 worker
+
+常驻进程，交易时段每 60 秒更新分钟 K 和 `intraday_snapshot`：
+
+```bash
+cd backend
+..\.venv\Scripts\python.exe -m app.etl.minute_poll --interval 60
+```
+
+默认轮询范围：
+
+- 所有用户自选股；
+- 再补市值前 20 只；
+- 单轮最多 50 只，可用 `--max-symbols` 调整；
+- 有交易日历时按日历判断，没有则按工作日 + 交易时段判断。
+
+测试一轮（非交易时段也执行）：
+
+```bash
+..\.venv\Scripts\python.exe -m app.etl.minute_poll --symbols 600519.SH,000001.SZ --once --force
+```
+
+轮询会更新：
+
+- `minute_quotes`：最新 3 根 1 分钟 K；
+- `intraday_snapshot`：最新价、时间、成交额、涨跌幅（按昨收计算）。
+
+开机自启：
+
+```text
+backend/scripts/run_minute_poll.cmd          # 直接运行
+backend/scripts/install_minute_poll_task.ps1 # 管理员 PowerShell 注册计划任务
+```
+
+计划任务名：`AStockMinutePoll`，登录时启动，失败自动重试。
+
+### 全市场历史 K 线回填
+
+可断点续传：已有足够日线（默认 ≥60 根）的股票自动跳过，缺口逐只补，失败下次重试。
+
+```bash
+cd backend
+
+# 先补一批验证
+..\.venv\Scripts\python.exe -m app.etl.history_backfill --limit 200
+
+# 补完剩余全部（约 5000 只，预计 40–60 分钟）
+..\.venv\Scripts\python.exe -m app.etl.history_backfill
+```
+
+参数：
+
+- `--history-days 120`：每只拉多少交易日
+- `--min-bars 60`：已有多少根就跳过
+- `--sleep 0.15`：请求间隔
+- `--no-rebuild`：补完不重建快照
+
+补完后会重建最新 `stock_daily_snapshot`，全市场 5 日/20 日收益和 PE/ROE 筛选都会更完整。
+
+### 离线/演示：灌 mock 数据
+
+```bash
+cd backend
+..\.venv\Scripts\python.exe -m app.etl.run --demo
+```
+
+### 有 Tushare token：同步生产数据
+
+Tushare 是什么：一个面向量化的 A 股数据 API 平台。注册后在个人中心拿到 token，
+不同接口按“积分”开放：基础日线门槛较低，财务/每日估值通常要 2000 积分左右，
+分钟/实时接口通常要 5000 积分并单独开通权限。积分可通过完善资料、分享、赞助/充值获得。
+
+在 `backend/.env` 写入：
+
+```env
+TUSHARE_TOKEN=你的token
+```
+
+同步最近一段时间（内部会按交易日循环，并构建最新快照）：
+
+```bash
+cd backend
+..\.venv\Scripts\python.exe -m app.etl.run --sync --start 2026-11-01 --end 2026-12-10
+```
+
+注意：没有对应积分/权限时，`daily_basic`、`adj_factor`、分钟接口可能失败；先用 `--sina` 或 `--demo` 跑通链路。
+
+常见错误：
+
+```text
+抱歉，您没有接口(daily)的访问权限
+```
+
+这说明 token 有效，但账号积分不够/未开通该接口。到 Tushare 个人中心查看积分；`stock_basic`/`daily` 通常要 120 分，`daily_basic`/`fina_indicator`/`adj_factor` 通常要 2000 分，分钟接口通常要 5000 分。权限说明见 https://tushare.pro/document/1?doc_id=108 。
+
+### 数据源怎么选
+
+| 来源 | 费用 | 需要 token | 适合 |
+| --- | --- | --- | --- |
+| 新浪公开接口 | 免费 | 否 | 开发/原型，当前已接 |
+| AKShare | 免费 | 否 | 开发/原型，另一种封装 |
+| Tushare Pro | 免费额度 + 积分/付费 | 是 | 生产候选，按交易日批量拉取 |
+| Wind / iFinD | 付费授权 | 是（账号） | 正式商业产品 |
+| 巨潮 / 交易所 | 公开披露 | 部分需要 | 公告原文与元数据 |
+
+### 关于爬虫
+
+- 公开页面可以低频采集做个人研究，但要遵守 `robots` 和服务条款；
+- 不要绕过登录、验证码、付费墙，不要高频请求，不要把抓到的数据批量转发/转售；
+- “能爬”不等于“能商用”：行情、公告的展示和再分发可能涉及授权；
+- 生产环境建议用 Tushare / Wind / iFinD / 交易所授权数据；公告优先用巨潮/交易所原文链接；
+- 当前新浪接口仅用于原型，后续应替换为有授权的数据源。
+
+### 实时变化的数据怎么存
+
+| 数据 | 表 | 写入方式 | 用途 |
+| --- | --- | --- | --- |
+| 证券主数据 | `securities` | 每日 upsert | 名称、板块、ST、上市状态 |
+| 交易日历 | `trading_calendar` | 每年/增量 upsert | 相对日期、区间收益 |
+| 日线行情 | `daily_quotes` | 收盘后按 `(symbol, trade_date)` upsert | 历史事实、K 线、区间收益 |
+| 每日估值 | `daily_basic` | 收盘后 upsert | 市值、PE、PB、换手 |
+| 日终选股快照 | `stock_daily_snapshot` | 收盘后整日重建 | 榜单、选股、个股概览 |
+| 盘中最新状态 | `intraday_snapshot` | 盘中每分钟 upsert | “当前最新价/今日涨幅” |
+| 分钟历史 | `minute_quotes`（P1） | 分钟闭合后追加 | 分钟 K 线 |
+
+原则：
+
+1. **历史事实不原地改**：日线、分钟线按业务主键幂等写入；只有数据修正才覆盖。
+2. **最新状态单独存**：盘中查询只读 `intraday_snapshot`，不扫历史；每个证券每天一条。
+3. **查询读快照**：选股/榜单读预计算宽表，不临时 join 财务和估值。
+4. **高频数据不落 PG**：不把每个 tick 写进 PostgreSQL；分钟线按分钟聚合后写入，tick 级后续用 TimescaleDB/ClickHouse。
+5. **热数据放 Redis**：最新快照、榜单结果、字段字典可缓存；Redis 当前未接入，下一步补。
+
+## PostgreSQL / Redis
+
+本机已检测到并正在使用：
+
+- PostgreSQL 18：`127.0.0.1:5432`，数据库 `astock`
+- Memurai（Redis 兼容）：`127.0.0.1:6379`
+
+`backend/.env` 已由本机 pgpass 生成，指向 `astock`。换机器时：
+
+```bash
+cp backend/.env.example backend/.env
+# 修改 DATABASE_URL
+```
+
+如果没有本机 PostgreSQL，可以用 `docker compose up -d` 起 PostgreSQL 16 + Redis 7，
+再把 `DATABASE_URL` 改成：
+
+```env
+DATABASE_URL=postgresql+asyncpg://astock:astock@localhost:5432/astock
+```
+
+### Alembic 迁移
+
+Alembic 已接入，配置在 `backend/alembic.ini` 和 `backend/alembic/`，数据库地址自动读取 `backend/.env`。
+
+新数据库：
+
+```bash
+cd backend
+..\.venv\Scripts\alembic.exe upgrade head
+```
+
+已有数据库（当前 `astock` 已执行）：
+
+```bash
+..\.venv\Scripts\alembic.exe stamp head
+```
+
+以后改表：
+
+```bash
+..\.venv\Scripts\alembic.exe revision --autogenerate -m "add xxx"
+..\.venv\Scripts\alembic.exe upgrade head
+```
+
+当前基线是 `0001_baseline`，按 SQLAlchemy metadata 建全部表；JSONB、分区等 PostgreSQL 专属优化后续用新迁移加。
+
+## DeepSeek
+
+`backend/.env` 中填入：
+
+```env
+LLM_PROVIDER=deepseek
+LLM_API_KEY=sk-...
+LLM_MODEL=deepseek-flash
+LLM_BASE_URL=https://api.deepseek.com
+```
+
+未配置密钥时，对话接口不会发起外部请求，会走规则兜底（涨幅/成交额/PE 等常见问法）。
+
+已实现的对话链路：
+
+```text
+用户问句
+→ DeepSeek 解析 QueryPlan（意图/条件/排序/数量）
+→ 后端字段、运算符白名单校验
+→ 查 PostgreSQL（榜单/选股/个股/财务/公告）
+→ 表格和数字由后端查询直接产生
+→ DeepSeek 基于结构化结果写自然中文回答
+→ SSE 返回 plan/table/citations/delta/done
+```
+
+- SSE 首包：`/api/chat` 由 `src/app/api/chat/route.ts` 流式透传，绕过 Next rewrite 的缓冲；
+  连接建立后先发 `status` 事件（“正在理解你的问题…”），解析/查库期间用户也能立即看到反馈；
+- 解析和查库拆开：解析完成立即发 `plan`，再查库、出表格，最后流式写回答；
+- 普通问候、闲聊、术语解释直接用模型回答，并带最近几轮对话上下文；
+- 数据回答只允许引用结构化结果里的数字，避免模型编造；
+- 模型返回非法 JSON 或调用失败时，自动回退到规则解析；
+- 对话不再是固定话术，回答会更自然，不再机械复述；
+- 生产用 Nginx 反代时需设置 `proxy_buffering off`，否则 SSE 仍会被缓冲。
+
+### Plan 缓存
+
+- 同一问句 + 同一交易日 + 同一上一轮上下文，直接复用 `QueryPlan`；
+- 进程内 LRU：最多 500 条，TTL 1 小时；
+- 实测第二次“今日涨幅最多的股票”，plan 从约 1.9 秒降到 **41ms**；
+- `GET /api/health` 的 `plan_cache` 字段可看 `size / hits / misses / hit_rate`；
+- 多 worker 时每个进程各有一份缓存，需要跨进程共享时再换 Redis。
+
+实测延迟（经前端代理）：
+
+| 场景 | 首包 status | plan | 正文首字 |
+| --- | ---: | ---: | ---: |
+| “你好” | 24ms | 25ms | 326ms |
+| “今日涨幅最多的股票” | 26ms | 929ms | 1.99 秒 |
+
+K 线图交互：
+
+- 榜单、选股、对话结果里的股票代码/名称都可以点击进入个股页；
+- 个股页支持日 K/分钟 K 切换；
+- 鼠标悬停会显示该根 K 线的开高低收和成交量；
+- 图表支持滚轮缩放和拖拽平移。
+
+## 测试
+
+```bash
+cd backend
+..\.venv\Scripts\python.exe -m pytest -q
+```
+
+覆盖：健康检查、开发登录、未登录 401、对话 SSE、榜单排序与 ST 过滤、额度扣减与流水。
+
+## 下一步
+
+1. 补更多报告期财务；
+2. 补用量明细页与公告全文检索；
+3. 补更多榜单与行业板块；
+4. 用新 Alembic 迁移加 JSONB、分区和索引；
+5. 把分钟轮询注册成 Windows 服务/计划任务，开机自启。

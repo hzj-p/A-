@@ -1,0 +1,167 @@
+export interface StockRow {
+  symbol: string;
+  code: string;
+  name: string;
+  market: string;
+  board: string;
+  is_st: boolean;
+  trade_status: string;
+  latest_price: number;
+  pct_chg: number;
+  amount: number;
+  turnover_rate: number;
+  total_mv: number;
+  pe_ttm: number | null;
+  pb: number | null;
+  roe: number | null;
+  revenue_yoy: number | null;
+  net_profit_yoy: number | null;
+  price_time?: string;
+  quote_level?: string;
+  source?: string;
+}
+
+export interface RankingResponse {
+  trade_date: string;
+  mode: "eod" | "intraday";
+  quote_level: string;
+  price_time: string;
+  source: string;
+  total: number;
+  rows: StockRow[];
+  warnings: string[];
+}
+
+export interface IndexRow {
+  code: string;
+  name: string;
+  price: number;
+  pct_chg: number;
+  amount: number;
+}
+
+export interface MarketOverview {
+  trade_date: string;
+  quote_level: string;
+  indices: IndexRow[];
+  breadth: {
+    advances: number;
+    declines: number;
+    flats: number;
+    total: number;
+  };
+  note: string;
+}
+
+export interface UsageSummary {
+  plan: {
+    code: string;
+    name: string;
+    daily_credits: number;
+    monthly_credits: number | null;
+    allowed_models: string[];
+  };
+  daily_used: number;
+  daily_remaining: number;
+  monthly_used: number;
+  monthly_remaining: number | null;
+  daily_reset_on: string;
+  monthly_reset_on: string;
+}
+
+export interface MeResponse {
+  user_id: string;
+  phone: string;
+  usage: UsageSummary;
+}
+
+export interface Plan {
+  intent?: string;
+  trade_date?: string;
+  filters?: Array<{ field: string; op: string; value: unknown }>;
+  sort?: Array<{ field: string; direction: string }>;
+  limit?: number;
+}
+
+export interface Citation {
+  type: string;
+  source: string;
+  trade_date: string;
+  quote_level?: string;
+  url?: string;
+}
+
+export interface ComparePoint {
+  date: string;
+  value: number;
+}
+
+export interface CompareStock {
+  symbol: string;
+  name: string;
+  latest_price: number | null;
+  pct_chg: number | null;
+  pe_ttm: number | null;
+  pb: number | null;
+  roe: number | null;
+  revenue_yoy: number | null;
+  net_profit_yoy: number | null;
+  total_mv: number | null;
+  series: ComparePoint[];
+}
+
+export interface CompareResponse {
+  trade_date: string;
+  days: number;
+  adjust: "none" | "qfq" | "hfq";
+  stocks: CompareStock[];
+  missing: string[];
+}
+
+export interface KlineBar {
+  date: string;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number;
+  amount: number;
+}
+
+export interface KlineResponse {
+  symbol: string;
+  period: string;
+  adjust: string;
+  trade_date: string;
+  source: string;
+  bars: KlineBar[];
+}
+
+export interface Announcement {
+  id: string;
+  symbol: string;
+  title: string;
+  announce_time: string;
+  source: string;
+  source_url: string;
+}
+
+export interface FinancialSummary {
+  symbol?: string;
+  report_period: string;
+  announce_date?: string;
+  roe: number | null;
+  revenue_yoy: number | null;
+  net_profit_yoy: number | null;
+  pe_ttm?: number | null;
+  pb?: number | null;
+}
+
+export interface ScreenerField {
+  field: string;
+  label: string;
+  type: string;
+  unit?: string;
+  filterable: boolean;
+  sortable: boolean;
+}
