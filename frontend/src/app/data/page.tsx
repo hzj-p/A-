@@ -34,6 +34,9 @@ const TABLE_LABELS: Record<string, string> = {
   dragon_tiger_details: "龙虎榜",
   block_trades: "大宗交易",
   shareholder_counts: "股东户数",
+  dividend_plans: "分红送转",
+  unlock_events: "限售解禁",
+  pledge_snapshots: "股权质押",
 };
 
 export default function DataPage() {

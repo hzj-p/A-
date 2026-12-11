@@ -1,6 +1,14 @@
 "use client";
 
-import { ArrowUpRight, Flame, HandCoins, Users } from "lucide-react";
+import {
+  ArrowUpRight,
+  Banknote,
+  CalendarClock,
+  Flame,
+  HandCoins,
+  ShieldAlert,
+  Users,
+} from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -14,16 +22,22 @@ import {
 } from "@/lib/format";
 import type {
   BlockTradesResponse,
+  DividendsResponse,
   DragonTigerResponse,
+  PledgesResponse,
   ShareholdersResponse,
+  UnlocksResponse,
 } from "@/lib/types";
 
-type Tab = "dragon" | "block" | "holder";
+type Tab = "dragon" | "block" | "holder" | "dividend" | "unlock" | "pledge";
 
 const TABS = [
   { key: "dragon", label: "龙虎榜", icon: Flame },
   { key: "block", label: "大宗交易", icon: HandCoins },
   { key: "holder", label: "股东户数", icon: Users },
+  { key: "dividend", label: "分红", icon: Banknote },
+  { key: "unlock", label: "限售解禁", icon: CalendarClock },
+  { key: "pledge", label: "股权质押", icon: ShieldAlert },
 ] as const;
 
 export default function EventsPage() {
@@ -31,6 +45,9 @@ export default function EventsPage() {
   const [dragon, setDragon] = useState<DragonTigerResponse | null>(null);
   const [block, setBlock] = useState<BlockTradesResponse | null>(null);
   const [holder, setHolder] = useState<ShareholdersResponse | null>(null);
+  const [dividend, setDividend] = useState<DividendsResponse | null>(null);
+  const [unlock, setUnlock] = useState<UnlocksResponse | null>(null);
+  const [pledge, setPledge] = useState<PledgesResponse | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -43,6 +60,15 @@ export default function EventsPage() {
     apiGet<ShareholdersResponse>("/api/market/shareholders?limit=50")
       .then((data) => active && setHolder(data))
       .catch(() => active && setHolder(null));
+    apiGet<DividendsResponse>("/api/market/dividends?limit=40")
+      .then((data) => active && setDividend(data))
+      .catch(() => active && setDividend(null));
+    apiGet<UnlocksResponse>("/api/market/unlocks?days=90&limit=60")
+      .then((data) => active && setUnlock(data))
+      .catch(() => active && setUnlock(null));
+    apiGet<PledgesResponse>("/api/market/pledges?limit=40")
+      .then((data) => active && setPledge(data))
+      .catch(() => active && setPledge(null));
     return () => {
       active = false;
     };
@@ -53,7 +79,15 @@ export default function EventsPage() {
       ? dragon?.trade_date
       : tab === "block"
         ? block?.trade_date
-        : holder?.end_date;
+        : tab === "holder"
+          ? holder?.end_date
+          : tab === "dividend"
+            ? dividend?.plan_date
+            : tab === "unlock"
+              ? unlock
+                ? `${unlock.start} ~ ${unlock.end}`
+                : undefined
+              : pledge?.trade_date;
 
   return (
     <AppShell>
@@ -327,6 +361,210 @@ export default function EventsPage() {
               {!holder ? (
                 <p className="p-8 text-center text-sm text-slate-400">
                   股东户数同步中…
+                </p>
+              ) : null}
+            </div>
+          </section>
+        ) : null}
+
+        {tab === "dividend" ? (
+          <section className="space-y-3">
+            <div className="rounded-2xl border border-slate-200/80 bg-white/90 p-4 text-xs leading-6 text-slate-500 shadow-sm">
+              展示最近两年的分红送转方案。股息率按方案公告时点的股价估算，
+              送转比例按每 10 股填写；实施进度以公司公告为准。
+            </div>
+            <div className="overflow-x-auto rounded-2xl border border-slate-200/80 bg-white/90 shadow-sm">
+              <table className="min-w-full text-sm">
+                <thead className="bg-slate-50/80 text-left text-[11px] text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3 font-medium">代码</th>
+                    <th className="px-4 py-3 font-medium">名称</th>
+                    <th className="px-4 py-3 font-medium">报告期</th>
+                    <th className="px-4 py-3 font-medium">方案</th>
+                    <th className="px-4 py-3 text-right font-medium">股息率</th>
+                    <th className="px-4 py-3 font-medium">进度</th>
+                    <th className="px-4 py-3 font-medium">除权日</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {(dividend?.rows ?? []).map((row) => (
+                    <tr
+                      key={`${row.symbol}-${row.report_period}-${row.plan_notice_date}`}
+                      className="transition hover:bg-amber-50/40"
+                    >
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-500">
+                        <Link
+                          href={`/stocks/${row.symbol}`}
+                          className="hover:text-blue-600"
+                        >
+                          {row.symbol.split(".")[0]}
+                        </Link>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-800">
+                        {row.name}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-500">
+                        {row.report_period}
+                      </td>
+                      <td className="max-w-[260px] truncate px-4 py-3 text-xs text-slate-600">
+                        {row.plan_profile ?? "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-amber-600">
+                        {row.dividend_yield == null
+                          ? "—"
+                          : `${row.dividend_yield.toFixed(2)}%`}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-500">
+                        {row.progress ?? "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-400">
+                        {row.ex_dividend_date ?? "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!dividend ? (
+                <p className="p-8 text-center text-sm text-slate-400">
+                  分红数据同步中…
+                </p>
+              ) : null}
+            </div>
+          </section>
+        ) : null}
+
+        {tab === "unlock" ? (
+          <section className="space-y-3">
+            <div className="rounded-2xl border border-slate-200/80 bg-white/90 p-4 text-xs leading-6 text-slate-500 shadow-sm">
+              未来 90 天限售解禁批次。解禁市值按公告时点估算；
+              “占总股本”越高，潜在抛压越大，需结合股东类型判断。
+            </div>
+            <div className="overflow-x-auto rounded-2xl border border-slate-200/80 bg-white/90 shadow-sm">
+              <table className="min-w-full text-sm">
+                <thead className="bg-slate-50/80 text-left text-[11px] text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3 font-medium">代码</th>
+                    <th className="px-4 py-3 font-medium">名称</th>
+                    <th className="px-4 py-3 font-medium">解禁日</th>
+                    <th className="px-4 py-3 text-right font-medium">解禁股数</th>
+                    <th className="px-4 py-3 text-right font-medium">解禁市值</th>
+                    <th className="px-4 py-3 text-right font-medium">占总股本</th>
+                    <th className="px-4 py-3 font-medium">股份类型</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {(unlock?.rows ?? []).map((row, index) => (
+                    <tr
+                      key={`${row.symbol}-${row.free_date}-${index}`}
+                      className="transition hover:bg-rose-50/40"
+                    >
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-500">
+                        <Link
+                          href={`/stocks/${row.symbol}`}
+                          className="hover:text-blue-600"
+                        >
+                          {row.symbol.split(".")[0]}
+                        </Link>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-800">
+                        {row.name}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-600">
+                        {row.free_date}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-600">
+                        {row.free_shares == null
+                          ? "—"
+                          : `${(row.free_shares / 10000).toFixed(2)}万`}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-600">
+                        {formatMoney(row.lift_market_cap)}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-rose-600">
+                        {row.total_shares_ratio == null
+                          ? "—"
+                          : `${row.total_shares_ratio.toFixed(2)}%`}
+                      </td>
+                      <td className="max-w-[240px] truncate px-4 py-3 text-xs text-slate-500">
+                        {row.free_shares_type ?? "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!unlock ? (
+                <p className="p-8 text-center text-sm text-slate-400">
+                  解禁数据同步中…
+                </p>
+              ) : null}
+            </div>
+          </section>
+        ) : null}
+
+        {tab === "pledge" ? (
+          <section className="space-y-3">
+            <div className="rounded-2xl border border-slate-200/80 bg-white/90 p-4 text-xs leading-6 text-slate-500 shadow-sm">
+              按最新披露日的质押比例倒序。质押比例越高，股价下跌时平仓风险越大，
+              需结合质押市值、股东结构和公告判断。
+            </div>
+            <div className="overflow-x-auto rounded-2xl border border-slate-200/80 bg-white/90 shadow-sm">
+              <table className="min-w-full text-sm">
+                <thead className="bg-slate-50/80 text-left text-[11px] text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3 font-medium">代码</th>
+                    <th className="px-4 py-3 font-medium">名称</th>
+                    <th className="px-4 py-3 text-right font-medium">质押比例</th>
+                    <th className="px-4 py-3 text-right font-medium">质押市值</th>
+                    <th className="px-4 py-3 text-right font-medium">质押笔数</th>
+                    <th className="px-4 py-3 font-medium">行业</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {(pledge?.rows ?? []).map((row) => (
+                    <tr
+                      key={row.symbol}
+                      className="transition hover:bg-slate-50"
+                    >
+                      <td className="whitespace-nowrap px-4 py-3 font-mono text-xs text-slate-500">
+                        <Link
+                          href={`/stocks/${row.symbol}`}
+                          className="hover:text-blue-600"
+                        >
+                          {row.symbol.split(".")[0]}
+                        </Link>
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-800">
+                        {row.name}
+                      </td>
+                      <td
+                        className={`whitespace-nowrap px-4 py-3 text-right font-medium tabular-nums ${
+                          (row.pledge_ratio ?? 0) >= 50
+                            ? "text-red-600"
+                            : (row.pledge_ratio ?? 0) >= 30
+                              ? "text-amber-600"
+                              : "text-slate-700"
+                        }`}
+                      >
+                        {row.pledge_ratio == null
+                          ? "—"
+                          : `${row.pledge_ratio.toFixed(2)}%`}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-600">
+                        {formatMoney(row.pledge_market_cap)}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums text-slate-500">
+                        {row.pledge_deal_num ?? "—"}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-xs text-slate-500">
+                        {row.industry ?? "—"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!pledge ? (
+                <p className="p-8 text-center text-sm text-slate-400">
+                  质押数据同步中…
                 </p>
               ) : null}
             </div>

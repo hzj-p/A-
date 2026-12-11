@@ -61,7 +61,8 @@ async def sync_dragon_tiger(
                     "BILLBOARD_SELL_AMT,BILLBOARD_NET_AMT,BILLBOARD_DEAL_AMT,"
                     "DEAL_AMOUNT_RATIO,EXPLANATION,MARKET"
                 ),
-                sort_column="TRADE_DATE",
+                sort_column="TRADE_DATE,SECUCODE",
+                sort_types="-1,-1",
             )
             rows = result.get("data") or []
             if not rows:
@@ -154,7 +155,8 @@ async def sync_block_trades(
                     "PREMIUM_RATIO,DEAL_VOLUME,DEAL_AMT,CLOSE_PRICE,"
                     "CHANGE_RATE,BUYER_NAME,SELLER_NAME"
                 ),
-                sort_column="TRADE_DATE",
+                sort_column="TRADE_DATE,SECUCODE,DEAL_PRICE,DEAL_VOLUME",
+                sort_types="-1,-1,-1,-1",
             )
             data = result.get("data") or []
             if not data:
@@ -223,7 +225,8 @@ async def sync_shareholders(
                     "PRE_HOLDER_NUM,HOLDER_NUM_CHANGE,HOLDER_NUM_RATIO,"
                     "AVG_MARKET_CAP,AVG_HOLD_NUM,HOLD_NOTICE_DATE"
                 ),
-                sort_column="END_DATE",
+                sort_column="END_DATE,SECUCODE",
+                sort_types="-1,-1",
             )
             data = result.get("data") or []
             if not data:

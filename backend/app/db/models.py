@@ -430,6 +430,16 @@ class StockDailySnapshot(Base):
         Numeric(10, 4), nullable=True
     )
     holder_num_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    dividend_yield: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    pledge_ratio: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    next_unlock_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    next_unlock_ratio: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
     amount: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)
     total_mv: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)
     circ_mv: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)
@@ -680,6 +690,103 @@ class ShareholderCount(Base):
         Numeric(20, 2), nullable=True
     )
     notice_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    source: Mapped[str] = mapped_column(
+        String(16), default="eastmoney", nullable=False
+    )
+    fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class DividendPlan(Base):
+    """分红送转方案：按报告期和公告日保存。"""
+
+    __tablename__ = "dividend_plans"
+
+    symbol: Mapped[str] = mapped_column(String(16), primary_key=True)
+    report_period: Mapped[date] = mapped_column(Date, primary_key=True)
+    plan_notice_date: Mapped[date] = mapped_column(
+        Date, primary_key=True, index=True
+    )
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    equity_record_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    ex_dividend_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    pretax_bonus_per10: Mapped[Decimal | None] = mapped_column(
+        Numeric(12, 4), nullable=True
+    )
+    bonus_ratio: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    transfer_ratio: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    dividend_yield: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    progress: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    plan_profile: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    source: Mapped[str] = mapped_column(
+        String(16), default="eastmoney", nullable=False
+    )
+    fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class UnlockEvent(Base):
+    """限售解禁事件：一只股票同一解禁日可能有多批。"""
+
+    __tablename__ = "unlock_events"
+
+    event_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(16), index=True, nullable=False)
+    free_date: Mapped[date] = mapped_column(Date, index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    batch_holder_num: Mapped[int | None] = mapped_column(
+        Integer, nullable=True
+    )
+    free_shares: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    lift_market_cap: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    free_ratio: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    total_shares_ratio: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    free_shares_type: Mapped[str | None] = mapped_column(
+        String(128), nullable=True
+    )
+    source: Mapped[str] = mapped_column(
+        String(16), default="eastmoney", nullable=False
+    )
+    fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class PledgeSnapshot(Base):
+    """股权质押：按披露日保存质押比例和市值。"""
+
+    __tablename__ = "pledge_snapshots"
+
+    symbol: Mapped[str] = mapped_column(String(16), primary_key=True)
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    pledge_ratio: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    pledge_market_cap: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    repurchase_balance: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    pledge_deal_num: Mapped[int | None] = mapped_column(
+        Integer, nullable=True
+    )
+    industry: Mapped[str | None] = mapped_column(String(64), nullable=True)
     source: Mapped[str] = mapped_column(
         String(16), default="eastmoney", nullable=False
     )

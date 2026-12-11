@@ -7,12 +7,15 @@ from app.services.market_data import (
     get_block_trades_from_db,
     get_capital_overview_from_db,
     get_data_status,
+    get_dividends_from_db,
     get_dragon_tiger_from_db,
     get_industry_overview_from_db,
     get_market_overview_from_db,
+    get_pledges_from_db,
     get_rankings_from_db,
     get_sector_overview_from_db,
     get_shareholders_from_db,
+    get_unlocks_from_db,
 )
 from app.services.ranking import get_market_overview, get_rankings
 
@@ -98,6 +101,49 @@ async def shareholders(
         raise HTTPException(
             status_code=409,
             detail={"code": "missing_data", "message": "股东户数尚未同步"},
+        )
+    return payload
+
+
+@router.get("/dividends")
+async def dividends(
+    limit: int = Query(default=30, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    payload = await get_dividends_from_db(db, limit=limit)
+    if payload is None:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "missing_data", "message": "分红数据尚未同步"},
+        )
+    return payload
+
+
+@router.get("/unlocks")
+async def unlocks(
+    days: int = Query(default=90, ge=1, le=730),
+    limit: int = Query(default=50, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    payload = await get_unlocks_from_db(db, days=days, limit=limit)
+    if payload is None:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "missing_data", "message": "解禁数据尚未同步"},
+        )
+    return payload
+
+
+@router.get("/pledges")
+async def pledges(
+    limit: int = Query(default=30, ge=1, le=100),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    payload = await get_pledges_from_db(db, limit=limit)
+    if payload is None:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "missing_data", "message": "质押数据尚未同步"},
         )
     return payload
 

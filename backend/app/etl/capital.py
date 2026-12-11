@@ -89,6 +89,7 @@ async def _get_page(
     columns: str = "ALL",
     filter_text: str | None = None,
     sort_column: str | None = None,
+    sort_types: str = "-1",
     page_size: int = 500,
 ) -> dict[str, Any]:
     params: dict[str, Any] = {
@@ -103,7 +104,7 @@ async def _get_page(
         params["filter"] = filter_text
     if sort_column:
         params["sortColumns"] = sort_column
-        params["sortTypes"] = -1
+        params["sortTypes"] = sort_types
     response = await client.get(EASTMONEY_URL, params=params)
     response.raise_for_status()
     body = response.json()
@@ -141,7 +142,8 @@ async def fetch_margin_latest(
                 "DATE,MARKET,SCODE,SECNAME,RZYE,RQYE,RZRQYE,RZMRE,"
                 "RZCHE,RZJME,RQYL,RQMCL,RQCHL,RQJMG,RZYEZB,SPJ,ZDF"
             ),
-            sort_column="DATE",
+            sort_column="DATE,SCODE",
+            sort_types="-1,-1",
         )
         data = result.get("data") or []
         if not data:
@@ -224,7 +226,8 @@ async def fetch_northbound_holdings_latest(
             "SECUCODE,TRADE_DATE,SECURITY_NAME,HOLD_SHARES,"
             "HOLD_MARKET_CAP,HOLD_SHARES_RATIO,FREE_SHARES_RATIO"
         ),
-        sort_column="TRADE_DATE",
+        sort_column="TRADE_DATE,SECUCODE",
+        sort_types="-1,-1",
     )
     first_rows = first.get("data") or []
     if not first_rows:
@@ -245,6 +248,8 @@ async def fetch_northbound_holdings_latest(
                 "HOLD_MARKET_CAP,HOLD_SHARES_RATIO,FREE_SHARES_RATIO"
             ),
             filter_text=filter_text,
+            sort_column="SECUCODE",
+            sort_types="1",
         )
         data = result.get("data") or []
         if not data:
@@ -305,7 +310,8 @@ async def fetch_northbound_flows(
                 "MUTUAL_TYPE,TRADE_DATE,NET_DEAL_AMT,BUY_AMT,SELL_AMT,"
                 "DEAL_AMT,INDEX_CLOSE_PRICE,INDEX_CHANGE_RATE"
             ),
-            sort_column="TRADE_DATE",
+            sort_column="TRADE_DATE,MUTUAL_TYPE",
+            sort_types="-1,1",
         )
         data = result.get("data") or []
         if not data:

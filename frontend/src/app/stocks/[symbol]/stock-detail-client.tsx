@@ -3,14 +3,17 @@
 import {
   Activity,
   ArrowLeft,
+  Banknote,
   BarChart3,
   Building2,
+  CalendarClock,
   Compass,
   FileText,
   Flame,
   Gauge,
   HandCoins,
   Percent,
+  ShieldAlert,
   TrendingUp,
   Users,
   Wallet,
@@ -582,6 +585,109 @@ export default function StockDetailClient() {
                     ))
                   )}
                 </div>
+              </div>
+            </section>
+
+            <section className="grid gap-4 lg:grid-cols-3">
+              <div className="rounded-3xl border border-slate-200/80 bg-white/90 p-5 shadow-sm backdrop-blur">
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                  <Banknote size={16} className="text-amber-600" />
+                  最新分红
+                </h2>
+                {stock.dividends.length === 0 ? (
+                  <p className="mt-4 text-xs text-slate-400">暂无分红方案</p>
+                ) : (
+                  <>
+                    <div className="mt-4 text-lg font-semibold text-slate-900">
+                      {stock.dividends[0].plan_profile ?? "—"}
+                    </div>
+                    <div className="mt-2 flex items-center justify-between text-xs">
+                      <span className="text-slate-400">
+                        {stock.dividends[0].report_period} ·{" "}
+                        {stock.dividends[0].progress ?? "—"}
+                      </span>
+                      <span className="font-medium text-amber-600">
+                        {stock.dividends[0].dividend_yield == null
+                          ? "—"
+                          : `${stock.dividends[0].dividend_yield.toFixed(2)}%`}
+                      </span>
+                    </div>
+                    <div className="mt-3 border-t border-slate-100 pt-2 text-[11px] text-slate-400">
+                      除权日 {stock.dividends[0].ex_dividend_date ?? "—"}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className="rounded-3xl border border-slate-200/80 bg-white/90 p-5 shadow-sm backdrop-blur">
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                  <CalendarClock size={16} className="text-rose-500" />
+                  下次解禁
+                </h2>
+                {stock.unlocks.length === 0 ? (
+                  <p className="mt-4 text-xs text-slate-400">
+                    未来一年暂无解禁
+                  </p>
+                ) : (
+                  <>
+                    <div className="mt-4 text-lg font-semibold text-slate-900">
+                      {stock.unlocks[0].free_date}
+                    </div>
+                    <div className="mt-2 flex items-center justify-between text-xs">
+                      <span className="text-slate-400">占总股本</span>
+                      <span className="font-medium text-rose-600">
+                        {stock.unlocks[0].total_shares_ratio == null
+                          ? "—"
+                          : `${stock.unlocks[0].total_shares_ratio.toFixed(2)}%`}
+                      </span>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between text-xs">
+                      <span className="text-slate-400">解禁市值</span>
+                      <span className="text-slate-700">
+                        {formatMoney(stock.unlocks[0].lift_market_cap)}
+                      </span>
+                    </div>
+                    <div className="mt-3 line-clamp-2 border-t border-slate-100 pt-2 text-[11px] text-slate-400">
+                      {stock.unlocks[0].free_shares_type ?? "—"}
+                    </div>
+                  </>
+                )}
+              </div>
+
+              <div className="rounded-3xl border border-slate-200/80 bg-white/90 p-5 shadow-sm backdrop-blur">
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                  <ShieldAlert size={16} className="text-slate-600" />
+                  股权质押
+                </h2>
+                {stock.pledge.pledge_ratio == null ? (
+                  <p className="mt-4 text-xs text-slate-400">暂无质押数据</p>
+                ) : (
+                  <>
+                    <div
+                      className={`mt-4 text-2xl font-semibold tabular-nums ${
+                        stock.pledge.pledge_ratio >= 50
+                          ? "text-red-600"
+                          : stock.pledge.pledge_ratio >= 30
+                            ? "text-amber-600"
+                            : "text-slate-900"
+                      }`}
+                    >
+                      {stock.pledge.pledge_ratio.toFixed(2)}%
+                    </div>
+                    <div className="mt-2 flex items-center justify-between text-xs">
+                      <span className="text-slate-400">质押市值</span>
+                      <span className="text-slate-700">
+                        {formatMoney(stock.pledge.pledge_market_cap)}
+                      </span>
+                    </div>
+                    <div className="mt-2 flex items-center justify-between text-xs">
+                      <span className="text-slate-400">质押笔数</span>
+                      <span className="text-slate-700">
+                        {stock.pledge.pledge_deal_num ?? "—"}
+                      </span>
+                    </div>
+                  </>
+                )}
               </div>
             </section>
 

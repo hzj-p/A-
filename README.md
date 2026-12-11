@@ -6,7 +6,7 @@
 
 - `backend/`：FastAPI + SQLAlchemy（异步）+ JWT 登录 + 积分额度 + PostgreSQL 行情/快照 + DeepSeek 解析 + SSE 对话
 - `frontend/`：Next.js 16 + React 19 + Tailwind + lightweight-charts K 线
-- `docs/`：技术方案设计文档（V1.16）
+- `docs/`：技术方案设计文档（V1.17）
 - `docker-compose.yml`：PostgreSQL 16 + Redis 7（本机已有 PostgreSQL 18 / Memurai，可直接用）
 
 > 本机已切到 PostgreSQL，并用新浪公开接口灌入 **5,224 只沪深股票** 的最新快照，
@@ -119,7 +119,10 @@ API_BASE_URL=http://127.0.0.1:8002 npm run dev
 | 龙虎榜 | `dragon_tiger_details`、`GET /api/market/dragon-tiger` | 最新披露日上榜个股、买卖额、净额、上榜原因 |
 | 大宗交易 | `block_trades`、`GET /api/market/block-trades` | 最近 60 个交易日逐笔成交、折溢价、买卖方 |
 | 股东户数 | `shareholder_counts`、`GET /api/market/shareholders` | 最近披露的股东户数、变化比例、户均市值 |
-| 市场事件页 | 前端 `/events` | 龙虎榜 / 大宗交易 / 股东户数切换查看 |
+| 市场事件页 | 前端 `/events` | 龙虎榜 / 大宗交易 / 股东户数 / 分红 / 解禁 / 质押切换查看 |
+| 分红送转 | `dividend_plans`、`GET /api/market/dividends` | 最近两年方案、每 10 股派息、送转比例、股息率、进度 |
+| 限售解禁 | `unlock_events`、`GET /api/market/unlocks` | 未来 365 天解禁日、股数、市值、占总股本比例 |
+| 股权质押 | `pledge_snapshots`、`GET /api/market/pledges` | 最新披露日质押比例、质押市值、质押笔数 |
 | 常驻数据流 | `python -m app.etl.data_flow` | 盘中定时刷新全市场、收盘建日终快照、定时公告、每周财务；带进程锁和滚动日志 |
 | 健康检查 | `GET /api/health` | 检查数据库与模型配置 |
 | 开发登录 | `POST /api/auth/login` | 手机号 + 固定验证码；写 HttpOnly Cookie |
@@ -187,6 +190,9 @@ cd backend
 - **60 条龙虎榜记录**（2026-12-11）
 - **4,255 笔大宗交易**（最近 60 个交易日）
 - **5,181 条股东户数**（最近披露）
+- **14,026 条分红送转方案**（最近两年）
+- **1,284 条未来一年解禁事件**
+- **2,260 条股权质押**（2026-12-04 披露）
 - **3,027 条财务报告**（东财数据中心，2026 Q3）
 - **1,392 条公告**（巨潮资讯，最近 7 天）
 - **3 条指数行情**（上证、深证、沪深 300）
@@ -227,6 +233,9 @@ PostgreSQL 数据目录：`D:\software\PostgreSQL\data`。
 | `dragon_tiger_details` | 龙虎榜个股汇总 |
 | `block_trades` | 大宗交易明细 |
 | `shareholder_counts` | 股东户数 |
+| `dividend_plans` | 分红送转方案 |
+| `unlock_events` | 限售解禁 |
+| `pledge_snapshots` | 股权质押 |
 | `usage_ledger` | 模型积分流水 |
 
 查看方式：
@@ -298,6 +307,19 @@ cd backend
 - 股东户数：每只股票最近一次披露的户数、较上期变化、户均市值；
 - 同步后只保留本地已有 A 股，自动过滤可转债等非股票标的。
 
+### 分红、解禁、股权质押：东方财富数据中心
+
+```bash
+cd backend
+..\.venv\Scripts\python.exe -m app.etl.corporate
+..\.venv\Scripts\python.exe -m app.etl.corporate --dividend-years 3 --unlock-days 180
+```
+
+- 分红送转：最近 N 年方案，含每 10 股派息、送转比例、股息率、实施进度、除权日；
+- 限售解禁：未来 N 天解禁批次，含解禁股数、解禁市值、占总股本比例、股份类型；
+- 股权质押：最新披露日个股质押比例、质押市值、质押笔数和行业；
+- 同步后重建快照，把股息率、质押比例和下次解禁占比写入选股字段。
+
 ### 公告：巨潮资讯
 
 拉最近 N 天的公告标题、披露时间与原文链接，不镜像全文：
@@ -366,7 +388,8 @@ backend/scripts/install_minute_poll_task.ps1 # 管理员 PowerShell 注册计划
 - 每个交易日 15:10 后走完整同步，补齐当日 PE/PB/市值/换手率并重建完整日终快照（5/20 日收益、财务指标一次算齐）；
 - 每 6 小时同步最近 2 天公告；每周一 10:00 后同步财务、09:00 后同步行业/公司画像；
 - 每个交易日 19:00 后同步融资融券、北向持股和沪深港通成交；
-- 每个交易日 19:30 后同步龙虎榜、大宗交易和股东户数，并重建快照；
+- 每个交易日 19:30 后同步龙虎榜、大宗交易和股东户数；
+- 每个交易日 19:40 后同步分红、解禁和股权质押，并重建快照；
 - 用 PostgreSQL advisory lock 防止多个实例重复跑；日志同时写控制台和 `backend/data_flow.log`（5MB 滚动，保留 5 份）。
 
 ```bash
@@ -620,6 +643,7 @@ K 线图交互：
 | 财务与公告 | `financial_reports`、`announcements` | 按时点保留披露信息 |
 | 资金面 | `margin_details`、`northbound_flows`、`northbound_holdings` | 两融、北向成交与持股，按披露日保存 |
 | 事件 | `dragon_tiger_details`、`block_trades`、`shareholder_counts` | 龙虎榜、大宗交易、股东户数 |
+| 公司行动 | `dividend_plans`、`unlock_events`、`pledge_snapshots` | 分红送转、限售解禁、股权质押 |
 | 服务快照 | `stock_daily_snapshot`、`intraday_snapshot` | 把跨表数据算成一行一只股票，查询只读快照 |
 | 聚合接口 | `/api/stocks/{symbol}/profile`、`/api/market/industries` | 把行情、财务、公告、行业样本组合成页面需要的结构 |
 
@@ -641,7 +665,7 @@ cd backend
 1. 补更多报告期财务和财务趋势图；
 2. 补用量明细页与公告全文检索；
 3. 接入申万/中信行业分类、行业指数和行业资金流；
-4. 补分红、限售解禁、股权质押、ETF 等特色数据；
+4. 补 ETF、可转债、REITs、行业资金流等特色数据；
 5. 用新 Alembic 迁移加 JSONB、分区和索引；
 6. 看板支持自定义卡片布局与自选排序；
 7. 提醒触发后增加站内信/邮件/浏览器通知。

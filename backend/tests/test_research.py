@@ -5,13 +5,16 @@ from sqlalchemy import delete
 
 from app.db.models import (
     BlockTrade,
+    DividendPlan,
     DragonTigerDetail,
     MarginDetail,
     NorthboundFlow,
     NorthboundHolding,
+    PledgeSnapshot,
     Security,
     ShareholderCount,
     StockDailySnapshot,
+    UnlockEvent,
 )
 from app.db.session import SessionLocal
 
@@ -129,6 +132,47 @@ async def _seed() -> None:
             )
         )
         db.add(
+            DividendPlan(
+                symbol=SYMBOLS[0],
+                report_period=CAPITAL_DAY,
+                plan_notice_date=CAPITAL_DAY,
+                name="测试证券1",
+                pretax_bonus_per10=Decimal("10.00"),
+                dividend_yield=Decimal("2.50"),
+                progress="实施分配",
+                plan_profile="10派10.00元(含税)",
+                source="test",
+            )
+        )
+        db.add(
+            UnlockEvent(
+                event_key="test-unlock-event",
+                symbol=SYMBOLS[0],
+                free_date=date(2099, 2, 15),
+                name="测试证券1",
+                batch_holder_num=2,
+                free_shares=1000000,
+                lift_market_cap=Decimal(20000000),
+                free_ratio=Decimal("5.00"),
+                total_shares_ratio=Decimal("5.00"),
+                free_shares_type="测试解禁",
+                source="test",
+            )
+        )
+        db.add(
+            PledgeSnapshot(
+                symbol=SYMBOLS[0],
+                trade_date=CAPITAL_DAY,
+                name="测试证券1",
+                pledge_ratio=Decimal("12.50"),
+                pledge_market_cap=Decimal(30000000),
+                repurchase_balance=Decimal(25000000),
+                pledge_deal_num=3,
+                industry=INDUSTRY,
+                source="test",
+            )
+        )
+        db.add(
             ShareholderCount(
                 symbol=SYMBOLS[0],
                 end_date=CAPITAL_DAY,
@@ -197,6 +241,17 @@ async def _cleanup() -> None:
                 ShareholderCount.symbol.in_(SYMBOLS)
             )
         )
+        await db.execute(
+            delete(DividendPlan).where(DividendPlan.symbol.in_(SYMBOLS))
+        )
+        await db.execute(
+            delete(UnlockEvent).where(UnlockEvent.symbol.in_(SYMBOLS))
+        )
+        await db.execute(
+            delete(PledgeSnapshot).where(
+                PledgeSnapshot.symbol.in_(SYMBOLS)
+            )
+        )
         await db.commit()
 
 
@@ -245,5 +300,16 @@ async def test_industry_overview_and_stock_profile(client):
         holders = await client.get("/api/market/shareholders")
         assert holders.status_code == 200
         assert holders.json()["items"][0]["holder_num"] == 10000
+
+        assert body["dividends"][0]["dividend_yield"] == 2.5
+        assert body["unlocks"][0]["total_shares_ratio"] == 5.0
+        assert body["pledge"]["pledge_ratio"] == 12.5
+
+        dividends = await client.get("/api/market/dividends")
+        assert dividends.status_code == 200
+        assert dividends.json()["rows"][0]["symbol"] == "999101.SH"
+        pledges = await client.get("/api/market/pledges")
+        assert pledges.status_code == 200
+        assert pledges.json()["rows"][0]["pledge_ratio"] == 12.5
     finally:
         await _cleanup()

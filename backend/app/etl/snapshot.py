@@ -12,13 +12,16 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import (
     DailyBasic,
     DailyQuote,
+    DividendPlan,
     FinancialReport,
     IntradaySnapshot,
     MarginDetail,
     NorthboundHolding,
+    PledgeSnapshot,
     Security,
     ShareholderCount,
     StockDailySnapshot,
+    UnlockEvent,
 )
 from app.etl.upsert import upsert_rows
 
@@ -132,6 +135,47 @@ async def build_snapshot_for_date(
     ).all()
     shareholder_by_symbol = {row.symbol: row for row in shareholder_rows}
 
+    dividend_by_symbol: dict[str, DividendPlan] = {}
+    dividend_rows = (
+        await db.scalars(
+            select(DividendPlan)
+            .where(DividendPlan.plan_notice_date <= trade_date)
+            .order_by(
+                DividendPlan.plan_notice_date.asc(),
+                DividendPlan.report_period.asc(),
+            )
+        )
+    ).all()
+    for row in dividend_rows:
+        dividend_by_symbol[row.symbol] = row
+
+    pledge_date = await db.scalar(
+        select(func.max(PledgeSnapshot.trade_date)).where(
+            PledgeSnapshot.trade_date <= trade_date
+        )
+    )
+    pledge_by_symbol: dict[str, PledgeSnapshot] = {}
+    if pledge_date is not None:
+        pledge_rows = (
+            await db.scalars(
+                select(PledgeSnapshot).where(
+                    PledgeSnapshot.trade_date == pledge_date
+                )
+            )
+        ).all()
+        pledge_by_symbol = {row.symbol: row for row in pledge_rows}
+
+    unlock_by_symbol: dict[str, UnlockEvent] = {}
+    unlock_rows = (
+        await db.scalars(
+            select(UnlockEvent)
+            .where(UnlockEvent.free_date >= trade_date)
+            .order_by(UnlockEvent.free_date.asc())
+        )
+    ).all()
+    for row in unlock_rows:
+        unlock_by_symbol.setdefault(row.symbol, row)
+
     quote_by_symbol = {item.symbol: item for item in quotes}
     basic_by_symbol = {item.symbol: item for item in basics}
     snapshot_id = str(uuid.uuid4())
@@ -219,6 +263,9 @@ async def build_snapshot_for_date(
         margin = margin_by_symbol.get(security.symbol)
         northbound = northbound_by_symbol.get(security.symbol)
         shareholder = shareholder_by_symbol.get(security.symbol)
+        dividend = dividend_by_symbol.get(security.symbol)
+        pledge = pledge_by_symbol.get(security.symbol)
+        unlock = unlock_by_symbol.get(security.symbol)
         missing_fields: list[str] = []
         for field_name, value in {
             "close": quote.close,
@@ -275,6 +322,14 @@ async def build_snapshot_for_date(
                 else None,
                 "holder_num_date": shareholder.end_date
                 if shareholder
+                else None,
+                "dividend_yield": dividend.dividend_yield
+                if dividend
+                else None,
+                "pledge_ratio": pledge.pledge_ratio if pledge else None,
+                "next_unlock_date": unlock.free_date if unlock else None,
+                "next_unlock_ratio": unlock.total_shares_ratio
+                if unlock
                 else None,
                 "amount": quote.amount,
                 "total_mv": basic.total_mv if basic else None,

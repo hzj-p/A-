@@ -19,6 +19,7 @@ from app.db.models import (
     BlockTrade,
     DailyBasic,
     DailyQuote,
+    DividendPlan,
     DragonTigerDetail,
     FinancialReport,
     IndexQuote,
@@ -27,9 +28,11 @@ from app.db.models import (
     MinuteQuote,
     NorthboundFlow,
     NorthboundHolding,
+    PledgeSnapshot,
     Security,
     ShareholderCount,
     StockDailySnapshot,
+    UnlockEvent,
 )
 
 METRIC_FIELDS = {"pct_chg", "amount", "turnover_rate", "total_mv"}
@@ -71,6 +74,9 @@ async def get_data_status(db: AsyncSession) -> dict[str, Any]:
         "dragon_tiger_details": DragonTigerDetail,
         "block_trades": BlockTrade,
         "shareholder_counts": ShareholderCount,
+        "dividend_plans": DividendPlan,
+        "unlock_events": UnlockEvent,
+        "pledge_snapshots": PledgeSnapshot,
     }
     counts: dict[str, int] = {}
     for name, model in tables.items():
@@ -572,6 +578,120 @@ async def get_shareholders_from_db(
     }
 
 
+async def get_dividends_from_db(
+    db: AsyncSession, limit: int = 30
+) -> dict[str, Any] | None:
+    latest_date = await db.scalar(
+        select(func.max(DividendPlan.plan_notice_date))
+    )
+    if latest_date is None:
+        return None
+    rows = (
+        await db.scalars(
+            select(DividendPlan)
+            .order_by(
+                DividendPlan.plan_notice_date.desc(),
+                DividendPlan.dividend_yield.desc(),
+            )
+            .limit(limit)
+        )
+    ).all()
+    return {
+        "plan_date": latest_date.isoformat(),
+        "rows": [
+            {
+                "symbol": row.symbol,
+                "name": row.name,
+                "report_period": row.report_period.isoformat(),
+                "plan_notice_date": row.plan_notice_date.isoformat(),
+                "ex_dividend_date": row.ex_dividend_date.isoformat()
+                if row.ex_dividend_date
+                else None,
+                "pretax_bonus_per10": _float(row.pretax_bonus_per10),
+                "bonus_ratio": _float(row.bonus_ratio),
+                "transfer_ratio": _float(row.transfer_ratio),
+                "dividend_yield": _float(row.dividend_yield),
+                "progress": row.progress,
+                "plan_profile": row.plan_profile,
+            }
+            for row in rows
+        ],
+    }
+
+
+async def get_unlocks_from_db(
+    db: AsyncSession, days: int = 90, limit: int = 50
+) -> dict[str, Any] | None:
+    start = date.today()
+    end = start + timedelta(days=days)
+    rows = (
+        await db.scalars(
+            select(UnlockEvent)
+            .where(
+                UnlockEvent.free_date >= start,
+                UnlockEvent.free_date <= end,
+            )
+            .order_by(
+                UnlockEvent.free_date.asc(),
+                UnlockEvent.total_shares_ratio.desc(),
+            )
+            .limit(limit)
+        )
+    ).all()
+    if not rows:
+        return None
+    return {
+        "start": start.isoformat(),
+        "end": end.isoformat(),
+        "rows": [
+            {
+                "symbol": row.symbol,
+                "name": row.name,
+                "free_date": row.free_date.isoformat(),
+                "batch_holder_num": row.batch_holder_num,
+                "free_shares": row.free_shares,
+                "lift_market_cap": _float(row.lift_market_cap),
+                "free_ratio": _float(row.free_ratio),
+                "total_shares_ratio": _float(row.total_shares_ratio),
+                "free_shares_type": row.free_shares_type,
+            }
+            for row in rows
+        ],
+    }
+
+
+async def get_pledges_from_db(
+    db: AsyncSession, limit: int = 30
+) -> dict[str, Any] | None:
+    latest = await db.scalar(select(func.max(PledgeSnapshot.trade_date)))
+    if latest is None:
+        return None
+    rows = (
+        await db.scalars(
+            select(PledgeSnapshot)
+            .join(Security, Security.symbol == PledgeSnapshot.symbol)
+            .where(PledgeSnapshot.trade_date == latest)
+            .order_by(PledgeSnapshot.pledge_ratio.desc())
+            .limit(limit)
+        )
+    ).all()
+    return {
+        "trade_date": latest.isoformat(),
+        "rows": [
+            {
+                "symbol": row.symbol,
+                "name": row.name,
+                "pledge_ratio": _float(row.pledge_ratio),
+                "pledge_market_cap": _float(row.pledge_market_cap),
+                "repurchase_balance": _float(row.repurchase_balance),
+                "pledge_deal_num": row.pledge_deal_num,
+                "industry": row.industry,
+            }
+            for row in rows
+        ],
+    }
+
+
 async def get_market_overview_from_db(
     db: AsyncSession,
 ) -> dict[str, Any] | None:
@@ -731,6 +851,12 @@ async def get_rankings_from_db(
                 "holder_num_date": item.holder_num_date.isoformat()
                 if item.holder_num_date
                 else None,
+                "dividend_yield": _float(item.dividend_yield),
+                "pledge_ratio": _float(item.pledge_ratio),
+                "next_unlock_date": item.next_unlock_date.isoformat()
+                if item.next_unlock_date
+                else None,
+                "next_unlock_ratio": _float(item.next_unlock_ratio),
                 "price_time": price_time,
                 "quote_level": quote_level,
                 "source": source,
@@ -840,6 +966,12 @@ async def get_stock_from_db(
         "holder_num_date": item.holder_num_date.isoformat()
         if item.holder_num_date
         else None,
+        "dividend_yield": _float(item.dividend_yield),
+        "pledge_ratio": _float(item.pledge_ratio),
+        "next_unlock_date": item.next_unlock_date.isoformat()
+        if item.next_unlock_date
+        else None,
+        "next_unlock_ratio": _float(item.next_unlock_ratio),
         "price_time": price_time,
         "quote_level": intraday.quote_level if intraday else "eod",
         "source": intraday.source if intraday else item.source,
@@ -923,6 +1055,31 @@ async def get_stock_profile_from_db(
         )
     ).all()
     shareholder = await db.get(ShareholderCount, stock["symbol"])
+    dividends = (
+        await db.scalars(
+            select(DividendPlan)
+            .where(DividendPlan.symbol == stock["symbol"])
+            .order_by(DividendPlan.plan_notice_date.desc())
+            .limit(6)
+        )
+    ).all()
+    unlocks = (
+        await db.scalars(
+            select(UnlockEvent)
+            .where(
+                UnlockEvent.symbol == stock["symbol"],
+                UnlockEvent.free_date >= date.today(),
+            )
+            .order_by(UnlockEvent.free_date.asc())
+            .limit(6)
+        )
+    ).all()
+    pledge = await db.scalar(
+        select(PledgeSnapshot)
+        .where(PledgeSnapshot.symbol == stock["symbol"])
+        .order_by(PledgeSnapshot.trade_date.desc())
+        .limit(1)
+    )
 
     return {
         **stock,
@@ -1011,6 +1168,45 @@ async def get_stock_profile_from_db(
             }
             for row in block_trades
         ],
+        "dividends": [
+            {
+                "report_period": row.report_period.isoformat(),
+                "plan_notice_date": row.plan_notice_date.isoformat(),
+                "ex_dividend_date": row.ex_dividend_date.isoformat()
+                if row.ex_dividend_date
+                else None,
+                "pretax_bonus_per10": _float(row.pretax_bonus_per10),
+                "bonus_ratio": _float(row.bonus_ratio),
+                "transfer_ratio": _float(row.transfer_ratio),
+                "dividend_yield": _float(row.dividend_yield),
+                "progress": row.progress,
+                "plan_profile": row.plan_profile,
+            }
+            for row in dividends
+        ],
+        "unlocks": [
+            {
+                "free_date": row.free_date.isoformat(),
+                "batch_holder_num": row.batch_holder_num,
+                "free_shares": row.free_shares,
+                "lift_market_cap": _float(row.lift_market_cap),
+                "free_ratio": _float(row.free_ratio),
+                "total_shares_ratio": _float(row.total_shares_ratio),
+                "free_shares_type": row.free_shares_type,
+            }
+            for row in unlocks
+        ],
+        "pledge": {
+            "trade_date": pledge.trade_date.isoformat() if pledge else None,
+            "pledge_ratio": _float(pledge.pledge_ratio) if pledge else None,
+            "pledge_market_cap": _float(pledge.pledge_market_cap)
+            if pledge
+            else None,
+            "repurchase_balance": _float(pledge.repurchase_balance)
+            if pledge
+            else None,
+            "pledge_deal_num": pledge.pledge_deal_num if pledge else None,
+        },
     }
 
 

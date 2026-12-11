@@ -32,6 +32,10 @@ export interface StockRow {
   holder_num?: number | null;
   holder_num_change_ratio?: number | null;
   holder_num_date?: string | null;
+  dividend_yield?: number | null;
+  pledge_ratio?: number | null;
+  next_unlock_date?: string | null;
+  next_unlock_ratio?: number | null;
   price_time?: string;
   quote_level?: string;
   source?: string;
@@ -288,6 +292,33 @@ export interface StockProfile extends StockRow {
     buyer_name: string | null;
     seller_name: string | null;
   }>;
+  dividends: Array<{
+    report_period: string;
+    plan_notice_date: string;
+    ex_dividend_date: string | null;
+    pretax_bonus_per10: number | null;
+    bonus_ratio: number | null;
+    transfer_ratio: number | null;
+    dividend_yield: number | null;
+    progress: string | null;
+    plan_profile: string | null;
+  }>;
+  unlocks: Array<{
+    free_date: string;
+    batch_holder_num: number | null;
+    free_shares: number | null;
+    lift_market_cap: number | null;
+    free_ratio: number | null;
+    total_shares_ratio: number | null;
+    free_shares_type: string | null;
+  }>;
+  pledge: {
+    trade_date: string | null;
+    pledge_ratio: number | null;
+    pledge_market_cap: number | null;
+    repurchase_balance: number | null;
+    pledge_deal_num: number | null;
+  };
 }
 
 export interface CapitalOverview {
@@ -370,6 +401,52 @@ export interface ShareholdersResponse {
     holder_num_ratio: number | null;
     avg_market_cap: number | null;
     notice_date: string | null;
+  }>;
+}
+
+export interface DividendsResponse {
+  plan_date: string;
+  rows: Array<{
+    symbol: string;
+    name: string;
+    report_period: string;
+    plan_notice_date: string;
+    ex_dividend_date: string | null;
+    pretax_bonus_per10: number | null;
+    bonus_ratio: number | null;
+    transfer_ratio: number | null;
+    dividend_yield: number | null;
+    progress: string | null;
+    plan_profile: string | null;
+  }>;
+}
+
+export interface UnlocksResponse {
+  start: string;
+  end: string;
+  rows: Array<{
+    symbol: string;
+    name: string;
+    free_date: string;
+    batch_holder_num: number | null;
+    free_shares: number | null;
+    lift_market_cap: number | null;
+    free_ratio: number | null;
+    total_shares_ratio: number | null;
+    free_shares_type: string | null;
+  }>;
+}
+
+export interface PledgesResponse {
+  trade_date: string;
+  rows: Array<{
+    symbol: string;
+    name: string;
+    pledge_ratio: number | null;
+    pledge_market_cap: number | null;
+    repurchase_balance: number | null;
+    pledge_deal_num: number | null;
+    industry: string | null;
   }>;
 }
 
