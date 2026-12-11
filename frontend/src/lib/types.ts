@@ -4,6 +4,7 @@ export interface StockRow {
   name: string;
   market: string;
   board: string;
+  industry?: string | null;
   is_st: boolean;
   trade_status: string;
   latest_price: number;
@@ -16,6 +17,14 @@ export interface StockRow {
   roe: number | null;
   revenue_yoy: number | null;
   net_profit_yoy: number | null;
+  ret_5d?: number | null;
+  ret_20d?: number | null;
+  ret_60d?: number | null;
+  amplitude?: number | null;
+  volume_ratio?: number | null;
+  high_120d?: number | null;
+  low_120d?: number | null;
+  avg_amount_20d?: number | null;
   price_time?: string;
   quote_level?: string;
   source?: string;
@@ -132,6 +141,15 @@ export interface SectorResponse {
   items: SectorItem[];
 }
 
+export interface IndustryItem extends Omit<SectorItem, "board"> {
+  industry: string;
+}
+
+export interface IndustryResponse {
+  trade_date: string;
+  items: IndustryItem[];
+}
+
 export interface ComparePoint {
   date: string;
   value: number;
@@ -196,6 +214,25 @@ export interface FinancialSummary {
   net_profit_yoy: number | null;
   pe_ttm?: number | null;
   pb?: number | null;
+}
+
+export interface PeerStock {
+  symbol: string;
+  name: string;
+  latest_price: number | null;
+  pct_chg: number | null;
+  total_mv: number | null;
+  pe_ttm: number | null;
+}
+
+export interface StockProfile extends StockRow {
+  trade_date: string;
+  industry_detail?: string | null;
+  main_business?: string | null;
+  province?: string | null;
+  financials: FinancialSummary;
+  announcements: Announcement[];
+  industry_peers: PeerStock[];
 }
 
 export interface ScreenerField {

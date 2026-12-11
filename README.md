@@ -6,7 +6,7 @@
 
 - `backend/`：FastAPI + SQLAlchemy（异步）+ JWT 登录 + 积分额度 + PostgreSQL 行情/快照 + DeepSeek 解析 + SSE 对话
 - `frontend/`：Next.js 16 + React 19 + Tailwind + lightweight-charts K 线
-- `docs/`：技术方案设计文档（V1.13）
+- `docs/`：技术方案设计文档（V1.14）
 - `docker-compose.yml`：PostgreSQL 16 + Redis 7（本机已有 PostgreSQL 18 / Memurai，可直接用）
 
 > 本机已切到 PostgreSQL，并用新浪公开接口灌入 **5,224 只沪深股票** 的最新快照，
@@ -109,7 +109,11 @@ API_BASE_URL=http://127.0.0.1:8002 npm run dev
 
 | 能力 | 接口 | 说明 |
 | --- | --- | --- |
-| 首页看板 | 前端 `/dashboard` | 指数、涨跌分布、今日领涨、最新公告、自选一屏汇总 |
+| 首页看板 | 前端 `/dashboard` | 指数、涨跌分布、行业热度、今日领涨、最新公告、自选一屏汇总 |
+| 个股研究档案 | `GET /api/stocks/{symbol}/profile` | 一次返回行情、公司画像、区间指标、财务、公告、同行业样本 |
+| 行业全景 | `GET /api/market/industries`、前端 `/sectors` | 一级行业涨跌分布、成交额、领涨股；与上市板块切换查看 |
+| 行业与公司画像 | `python -m app.etl.industry` | 东方财富公司基本信息，补齐行业、主营、省份；每周自动同步 |
+| 衍生指标 | 快照字段 | 5/20/60 日收益、振幅、量比、120 日高低、20 日均成交额 |
 | 常驻数据流 | `python -m app.etl.data_flow` | 盘中定时刷新全市场、收盘建日终快照、定时公告、每周财务；带进程锁和滚动日志 |
 | 健康检查 | `GET /api/health` | 检查数据库与模型配置 |
 | 开发登录 | `POST /api/auth/login` | 手机号 + 固定验证码；写 HttpOnly Cookie |
@@ -168,9 +172,10 @@ cd backend
 当前已灌入：
 
 - **5,224 只沪深证券**（全市场最新快照）
-- **约 2.9 万条日线**（前 200 只 × 120 个交易日，按需拉取会继续增加）
+- **625,009 条日线**（全市场约 120 个交易日）
 - 5,224 条每日估值、5,224 条盘中最新快照、5,224 条日终选股快照
-- **3,023 条财务报告**（东财数据中心，2026 Q3）
+- **5,224 家公司的行业/主营/省份画像**（东财数据中心）
+- **3,027 条财务报告**（东财数据中心，2026 Q3）
 - **1,392 条公告**（巨潮资讯，最近 7 天）
 - **3 条指数行情**（上证、深证、沪深 300）
 - **3,600 条 1 分钟 K 线**（600519、000001、002594 各 1200 根，其他按需拉取）
@@ -235,6 +240,19 @@ $env:PGPASSFILE = "D:\software\PostgreSQL\pgpass.conf"
 cd backend
 ..\.venv\Scripts\python.exe -m app.etl.run --financials --report-date 2026-09-30
 ```
+
+### 行业与公司画像：东方财富数据中心
+
+拉取全市场公司基本信息，只补充本地已有证券，不新增退市/非 A 股标的：
+
+```bash
+cd backend
+..\.venv\Scripts\python.exe -m app.etl.industry
+..\.venv\Scripts\python.exe -m app.etl.industry --no-rebuild
+```
+
+更新 `securities.industry`、`industry_detail`、`main_business`、`province`，并重建最新快照。
+data_flow 默认每 7 天自动跑一次。
 
 ### 公告：巨潮资讯
 
@@ -302,7 +320,7 @@ backend/scripts/install_minute_poll_task.ps1 # 管理员 PowerShell 注册计划
 - 行情日期取新浪实时报价里的日期，避免盘中日 K 接口还没有当天 bar 时把价格写到上一交易日；
 - 当天首次刷新会带上上一交易日的估值字段并构建当日快照，之后只回写价格、涨跌幅、成交额，看板、榜单和选股结果跟着盘中变化；
 - 每个交易日 15:10 后走完整同步，补齐当日 PE/PB/市值/换手率并重建完整日终快照（5/20 日收益、财务指标一次算齐）；
-- 每 6 小时同步最近 2 天公告，每周同步一次财务；
+- 每 6 小时同步最近 2 天公告；每周一 10:00 后同步财务、09:00 后同步行业/公司画像；
 - 用 PostgreSQL advisory lock 防止多个实例重复跑；日志同时写控制台和 `backend/data_flow.log`（5MB 滚动，保留 5 份）。
 
 ```bash
@@ -544,6 +562,23 @@ K 线图交互：
 看板读取现有 `/api/market/overview`、`/api/market/rankings`、`/api/announcements/search` 和 `/api/watchlists`。
 配合 `data_flow` 运行时，盘中每 5 分钟更新一次。
 
+## 数据分层与整合
+
+数据不是“散”，而是按变化频率分层存储，再由快照和研究档案整合：
+
+| 层次 | 表 | 作用 |
+| --- | --- | --- |
+| 主数据 | `securities` | 代码、名称、板块、行业、主营、省份等低频信息 |
+| 事实行情 | `daily_quotes`、`minute_quotes`、`index_quotes` | 日线、分钟线、指数，保留历史 |
+| 每日估值 | `daily_basic` | PE/PB/市值/换手率，收盘后更新 |
+| 财务与公告 | `financial_reports`、`announcements` | 按时点保留披露信息 |
+| 服务快照 | `stock_daily_snapshot`、`intraday_snapshot` | 把跨表数据算成一行一只股票，查询只读快照 |
+| 聚合接口 | `/api/stocks/{symbol}/profile`、`/api/market/industries` | 把行情、财务、公告、行业样本组合成页面需要的结构 |
+
+原始表负责“可追溯”，快照负责“查得快”，聚合接口负责“页面只请求一次”。
+新增指标（5/20/60 日收益、振幅、量比、120 日高低）由日线在快照构建时计算，不再额外抓数据。
+行业来自东方财富公司基本信息，每周同步；盘中价格仍由新浪批量报价刷新。
+
 ## 测试
 
 ```bash
@@ -555,9 +590,10 @@ cd backend
 
 ## 下一步
 
-1. 补更多报告期财务；
+1. 补更多报告期财务和财务趋势图；
 2. 补用量明细页与公告全文检索；
-3. 接入申万/中信行业分类，替换当前按代码推导的板块；
-4. 用新 Alembic 迁移加 JSONB、分区和索引；
-5. 看板支持自定义卡片布局与自选排序；
-6. 提醒触发后增加站内信/邮件/浏览器通知。
+3. 接入申万/中信行业分类、行业指数和行业资金流；
+4. 补融资融券、北向资金、股东户数、分红等特色数据；
+5. 用新 Alembic 迁移加 JSONB、分区和索引；
+6. 看板支持自定义卡片布局与自选排序；
+7. 提醒触发后增加站内信/邮件/浏览器通知。

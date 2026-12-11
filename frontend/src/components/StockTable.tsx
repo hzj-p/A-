@@ -23,6 +23,7 @@ export default function StockTable({ rows }: StockTableProps) {
           <tr>
             <th className="px-4 py-3 font-medium">代码</th>
             <th className="px-4 py-3 font-medium">名称</th>
+            <th className="px-4 py-3 font-medium">行业</th>
             <th className="px-4 py-3 text-right font-medium">最新价</th>
             <th className="px-4 py-3 text-right font-medium">涨跌幅</th>
             <th className="px-4 py-3 text-right font-medium">成交额</th>
@@ -60,6 +61,9 @@ export default function StockTable({ rows }: StockTableProps) {
                     ST
                   </span>
                 ) : null}
+              </td>
+              <td className="max-w-[120px] truncate whitespace-nowrap px-4 py-3 text-xs text-slate-500">
+                {row.industry ?? "—"}
               </td>
               <td className="whitespace-nowrap px-4 py-3 text-right tabular-nums">
                 {formatPrice(row.latest_price)}

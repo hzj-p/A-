@@ -13,6 +13,7 @@ async def upsert_rows(
     rows: list[dict[str, Any]],
     conflict_columns: list[str],
     chunk_size: int = 500,
+    update_columns: set[str] | None = None,
 ) -> int:
     """按业务主键幂等写入，兼容 SQLite 与 PostgreSQL。"""
 
@@ -25,7 +26,10 @@ async def upsert_rows(
         else sqlite_insert
     )
     table_columns = {column.name for column in model.__table__.columns}
-    update_columns = table_columns - set(conflict_columns)
+    if update_columns is None:
+        effective_update_columns = table_columns - set(conflict_columns)
+    else:
+        effective_update_columns = update_columns & table_columns
 
     for start in range(0, len(rows), chunk_size):
         chunk = rows[start : start + chunk_size]
@@ -34,7 +38,7 @@ async def upsert_rows(
             index_elements=conflict_columns,
             set_={
                 column: getattr(statement.excluded, column)
-                for column in update_columns
+                for column in effective_update_columns
             },
         )
         await db.execute(statement)

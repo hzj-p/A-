@@ -142,7 +142,14 @@ class Security(Base):
     name: Mapped[str] = mapped_column(String(64), nullable=False)
     market: Mapped[str] = mapped_column(String(4), index=True, nullable=False)
     board: Mapped[str | None] = mapped_column(String(16), nullable=True)
-    industry: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    industry: Mapped[str | None] = mapped_column(
+        String(64), nullable=True, index=True
+    )
+    industry_detail: Mapped[str | None] = mapped_column(
+        String(128), nullable=True
+    )
+    main_business: Mapped[str | None] = mapped_column(Text, nullable=True)
+    province: Mapped[str | None] = mapped_column(String(32), nullable=True)
     list_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="listed", nullable=False)
     is_st: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
@@ -377,6 +384,9 @@ class StockDailySnapshot(Base):
     snapshot_id: Mapped[str] = mapped_column(String(36), nullable=False)
     market: Mapped[str] = mapped_column(String(4), nullable=False)
     board: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    industry: Mapped[str | None] = mapped_column(
+        String(64), nullable=True, index=True
+    )
     name: Mapped[str] = mapped_column(String(64), nullable=False)
     trade_status: Mapped[str] = mapped_column(
         String(16), default="trading", nullable=False
@@ -387,6 +397,20 @@ class StockDailySnapshot(Base):
     pct_chg: Mapped[Decimal | None] = mapped_column(Numeric(10, 4), nullable=True)
     ret_5d: Mapped[Decimal | None] = mapped_column(Numeric(10, 4), nullable=True)
     ret_20d: Mapped[Decimal | None] = mapped_column(Numeric(10, 4), nullable=True)
+    ret_60d: Mapped[Decimal | None] = mapped_column(Numeric(10, 4), nullable=True)
+    amplitude: Mapped[Decimal | None] = mapped_column(Numeric(10, 4), nullable=True)
+    volume_ratio: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    high_120d: Mapped[Decimal | None] = mapped_column(
+        Numeric(18, 4), nullable=True
+    )
+    low_120d: Mapped[Decimal | None] = mapped_column(
+        Numeric(18, 4), nullable=True
+    )
+    avg_amount_20d: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
     amount: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)
     total_mv: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)
     circ_mv: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)

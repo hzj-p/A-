@@ -14,6 +14,7 @@ from app.services.market_data import (
     get_kline_from_db,
     get_minute_kline_from_db,
     get_stock_from_db,
+    get_stock_profile_from_db,
 )
 from app.services.ranking import find_stock, search_stocks
 
@@ -83,6 +84,20 @@ async def detail(
             "net_profit_yoy": stock.get("net_profit_yoy"),
         },
     }
+
+
+@router.get("/{symbol}/profile")
+async def profile(
+    symbol: str,
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    stored = await get_stock_profile_from_db(db, symbol)
+    if stored is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "no_match", "message": "未找到该证券"},
+        )
+    return stored
 
 
 @router.get("/{symbol}/kline")

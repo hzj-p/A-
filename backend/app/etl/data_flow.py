@@ -23,6 +23,7 @@ from app.core.config import settings
 from app.db.session import SessionLocal, engine, init_db
 from app.etl.announcements import sync_announcements
 from app.etl.financials import sync_financials
+from app.etl.industry import sync_industry_profile
 from app.etl.minute_poll import is_trading_day, is_trading_time, now_china
 from app.etl.sina import sync_realtime_quotes, sync_sina
 from app.etl.snapshot import (
@@ -139,6 +140,7 @@ async def main(args: argparse.Namespace) -> None:
     last_eod_date: date | None = None
     last_announcement_at: datetime | None = None
     last_financials_at: datetime | None = None
+    last_industry_at: datetime | None = None
     lock_conn = None
 
     if settings.database_url.startswith("postgresql"):
@@ -219,10 +221,15 @@ async def main(args: argparse.Namespace) -> None:
                     )
                     last_announcement_at = current
 
-                if args.financials and current.hour >= 10 and (
-                    last_financials_at is None
-                    or (current - last_financials_at).total_seconds()
-                    >= 7 * 24 * 3600
+                if (
+                    args.financials
+                    and current.weekday() == 0
+                    and current.hour >= 10
+                    and (
+                        last_financials_at is None
+                        or (current - last_financials_at).total_seconds()
+                        >= 7 * 24 * 3600
+                    )
                 ):
                     await run_job(
                         "财务同步",
@@ -231,6 +238,24 @@ async def main(args: argparse.Namespace) -> None:
                         timeout=3600,
                     )
                     last_financials_at = current
+
+                if (
+                    args.industry
+                    and current.weekday() == 0
+                    and current.hour >= 9
+                    and (
+                        last_industry_at is None
+                        or (current - last_industry_at).total_seconds()
+                        >= args.industry_interval * 60
+                    )
+                ):
+                    await run_job(
+                        "行业画像同步",
+                        sync_industry_profile(db),
+                        db=db,
+                        timeout=900,
+                    )
+                    last_industry_at = current
 
             if args.once:
                 return
@@ -252,8 +277,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--announcement-interval", type=int, default=360)
     parser.add_argument("--announcement-days", type=int, default=2)
     parser.add_argument("--announcement-max-pages", type=int, default=20)
+    parser.add_argument("--industry-interval", type=int, default=7 * 24 * 60)
+    parser.add_argument("--no-industry", dest="industry", action="store_false")
     parser.add_argument("--no-financials", dest="financials", action="store_false")
-    parser.set_defaults(financials=True)
+    parser.set_defaults(financials=True, industry=True)
     parser.add_argument("--log-file", default="data_flow.log")
     parser.add_argument("--once", action="store_true")
     parser.add_argument("--force", action="store_true")

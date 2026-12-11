@@ -4,7 +4,10 @@ import {
   Activity,
   ArrowLeft,
   BarChart3,
+  Building2,
+  Compass,
   FileText,
+  Gauge,
   Percent,
   TrendingUp,
   Wallet,
@@ -16,25 +19,19 @@ import { useEffect, useState } from "react";
 import AppShell from "@/components/AppShell";
 import KLineChart from "@/components/KLineChart";
 import { apiGet } from "@/lib/api";
-import { formatPct, formatPrice, pctColor } from "@/lib/format";
-import type {
-  Announcement,
-  FinancialSummary,
-  KlineResponse,
-  StockRow,
-} from "@/lib/types";
-
-interface StockDetail extends StockRow {
-  trade_date: string;
-}
+import {
+  formatMoney,
+  formatPct,
+  formatPrice,
+  pctColor,
+} from "@/lib/format";
+import type { KlineResponse, StockProfile } from "@/lib/types";
 
 export default function StockDetailClient() {
   const params = useParams<{ symbol: string }>();
   const symbol = decodeURIComponent(String(params.symbol));
-  const [stock, setStock] = useState<StockDetail | null>(null);
+  const [profile, setProfile] = useState<StockProfile | null>(null);
   const [kline, setKline] = useState<KlineResponse | null>(null);
-  const [financials, setFinancials] = useState<FinancialSummary | null>(null);
-  const [announcements, setAnnouncements] = useState<Announcement[]>([]);
   const [adjust, setAdjust] = useState<"none" | "qfq" | "hfq">("none");
   const [period, setPeriod] = useState<"1d" | "1m">("1d");
   const [tick, setTick] = useState(0);
@@ -43,27 +40,18 @@ export default function StockDetailClient() {
   useEffect(() => {
     let cancelled = false;
 
-    async function load() {
-      try {
-        const [detail, finances, news] = await Promise.all([
-          apiGet<StockDetail>(`/api/stocks/${encodeURIComponent(symbol)}`),
-          apiGet<FinancialSummary>(`/api/stocks/${encodeURIComponent(symbol)}/financials`),
-          apiGet<{ items: Announcement[] }>(
-            `/api/stocks/${encodeURIComponent(symbol)}/announcements`,
-          ),
-        ]);
-        if (cancelled) return;
-        setStock(detail);
-        setFinancials(finances);
-        setAnnouncements(news.items);
-      } catch (err) {
+    apiGet<StockProfile>(
+      `/api/stocks/${encodeURIComponent(symbol)}/profile`,
+    )
+      .then((data) => {
+        if (!cancelled) setProfile(data);
+      })
+      .catch((err) => {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : "个股加载失败");
         }
-      }
-    }
+      });
 
-    void load();
     return () => {
       cancelled = true;
     };
@@ -103,6 +91,25 @@ export default function StockDetailClient() {
     return () => window.clearInterval(timer);
   }, [period]);
 
+  const stock = profile;
+  const financials = profile?.financials ?? null;
+  const announcements = profile?.announcements ?? [];
+  const rangePosition =
+    stock?.high_120d != null &&
+    stock?.low_120d != null &&
+    stock.high_120d > stock.low_120d &&
+    stock.latest_price != null
+      ? Math.max(
+          0,
+          Math.min(
+            100,
+            ((stock.latest_price - stock.low_120d) /
+              (stock.high_120d - stock.low_120d)) *
+              100,
+          ),
+        )
+      : null;
+
   return (
     <AppShell>
       <div className="mx-auto max-w-5xl space-y-5">
@@ -139,6 +146,7 @@ export default function StockDetailClient() {
                   <div className="mt-2 flex flex-wrap items-center gap-2 text-xs text-slate-400">
                     <span className="rounded-full bg-white/10 px-2.5 py-1">
                       {stock.market} · {stock.board}
+                      {stock.industry ? ` · ${stock.industry}` : ""}
                     </span>
                     {stock.is_st ? (
                       <span className="rounded-full bg-amber-400/15 px-2.5 py-1 text-amber-300">
@@ -157,8 +165,120 @@ export default function StockDetailClient() {
                   </div>
                   <div className="mt-2 text-xs text-slate-400">
                     {stock.quote_level === "minute" ? "分钟" : "日终"} ·{" "}
-                    {stock.price_time ?? "—"}
+                    {stock.price_time
+                      ? stock.price_time.slice(11, 16)
+                      : "—"}
                   </div>
+                </div>
+              </div>
+            </section>
+
+            <section className="grid gap-4 lg:grid-cols-3">
+              <div className="rounded-3xl border border-slate-200/80 bg-white/90 p-5 shadow-sm backdrop-blur">
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                  <Building2 size={16} className="text-blue-600" />
+                  公司画像
+                </h2>
+                <div className="mt-3 space-y-2 text-sm">
+                  <div className="flex justify-between gap-3">
+                    <span className="shrink-0 text-slate-400">行业</span>
+                    <span className="text-right font-medium text-slate-800">
+                      {stock.industry_detail || stock.industry || "—"}
+                    </span>
+                  </div>
+                  <div className="flex justify-between gap-3">
+                    <span className="text-slate-400">地区</span>
+                    <span className="font-medium text-slate-800">
+                      {stock.province || "—"}
+                    </span>
+                  </div>
+                  <p className="line-clamp-4 border-t border-slate-100 pt-2 text-xs leading-6 text-slate-500">
+                    {stock.main_business || "暂无主营业务介绍"}
+                  </p>
+                </div>
+              </div>
+
+              <div className="rounded-3xl border border-slate-200/80 bg-white/90 p-5 shadow-sm backdrop-blur">
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                  <Compass size={16} className="text-violet-600" />
+                  120 日位置
+                </h2>
+                <div className="mt-4 flex items-end justify-between text-sm">
+                  <div>
+                    <div className="text-xs text-slate-400">区间低</div>
+                    <div className="mt-1 font-medium tabular-nums text-emerald-600">
+                      {formatPrice(stock.low_120d)}
+                    </div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-xs text-slate-400">区间高</div>
+                    <div className="mt-1 font-medium tabular-nums text-red-600">
+                      {formatPrice(stock.high_120d)}
+                    </div>
+                  </div>
+                </div>
+                <div className="mt-4">
+                  <div className="relative h-2 rounded-full bg-gradient-to-r from-emerald-200 via-amber-200 to-rose-300">
+                    {rangePosition !== null ? (
+                      <span
+                        className="absolute top-1/2 h-4 w-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white bg-slate-900 shadow"
+                        style={{ left: `${rangePosition}%` }}
+                      />
+                    ) : null}
+                  </div>
+                  <div className="mt-2 flex justify-between text-[11px] text-slate-400">
+                    <span>
+                      {rangePosition === null
+                        ? "—"
+                        : `位于区间 ${rangePosition.toFixed(0)}%`}
+                    </span>
+                    <span>按收盘价计算</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-3xl border border-slate-200/80 bg-white/90 p-5 shadow-sm backdrop-blur">
+                <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">
+                  <Gauge size={16} className="text-amber-600" />
+                  动量与活跃度
+                </h2>
+                <div className="mt-3 grid grid-cols-2 gap-3 text-sm">
+                  {[
+                    { label: "5 日", value: stock.ret_5d, unit: "%" },
+                    { label: "20 日", value: stock.ret_20d, unit: "%" },
+                    { label: "60 日", value: stock.ret_60d, unit: "%" },
+                    { label: "量比", value: stock.volume_ratio, unit: "倍" },
+                  ].map((item) => (
+                    <div
+                      key={item.label}
+                      className="rounded-xl bg-slate-50 px-3 py-2"
+                    >
+                      <div className="text-[11px] text-slate-400">
+                        {item.label}
+                      </div>
+                      <div
+                        className={`mt-0.5 font-medium tabular-nums ${
+                          item.unit === "%"
+                            ? pctColor(item.value)
+                            : "text-slate-800"
+                        }`}
+                      >
+                        {item.value == null
+                          ? "—"
+                          : item.unit === "%"
+                            ? formatPct(item.value)
+                            : `${item.value.toFixed(2)}${item.unit}`}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+                <div className="mt-3 flex justify-between rounded-xl bg-slate-50 px-3 py-2 text-xs">
+                  <span className="text-slate-400">振幅</span>
+                  <span className="tabular-nums text-slate-700">
+                    {stock.amplitude == null
+                      ? "—"
+                      : `${stock.amplitude.toFixed(2)}%`}
+                  </span>
                 </div>
               </div>
             </section>
@@ -251,6 +371,51 @@ export default function StockDetailClient() {
                 );
               })}
             </section>
+
+            {stock.industry_peers.length > 0 ? (
+              <section className="rounded-3xl border border-slate-200/80 bg-white/90 p-5 shadow-sm backdrop-blur">
+                <div className="flex items-center justify-between">
+                  <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+                    <Building2 size={16} className="text-slate-400" />
+                    同行业市值前列
+                  </h2>
+                  <span className="text-xs text-slate-400">
+                    {stock.industry} · 共 {stock.industry_peers.length} 只
+                  </span>
+                </div>
+                <div className="mt-2 divide-y divide-slate-100">
+                  {stock.industry_peers.map((peer) => (
+                    <Link
+                      key={peer.symbol}
+                      href={`/stocks/${peer.symbol}`}
+                      className="flex items-center justify-between gap-3 rounded-xl px-2 py-2.5 text-sm transition hover:bg-blue-50/40"
+                    >
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="truncate font-medium text-slate-800">
+                          {peer.name}
+                        </span>
+                        <span className="font-mono text-[10px] text-slate-400">
+                          {peer.symbol}
+                        </span>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-4 tabular-nums">
+                        <span className="text-xs text-slate-500">
+                          {formatMoney(peer.total_mv)}
+                        </span>
+                        <span className="text-xs text-slate-500">
+                          PE {peer.pe_ttm == null ? "—" : peer.pe_ttm.toFixed(1)}
+                        </span>
+                        <span
+                          className={`w-16 text-right ${pctColor(peer.pct_chg)}`}
+                        >
+                          {formatPct(peer.pct_chg)}
+                        </span>
+                      </div>
+                    </Link>
+                  ))}
+                </div>
+              </section>
+            ) : null}
 
             <section className="rounded-3xl border border-slate-200/80 bg-white/90 p-5 shadow-sm backdrop-blur">
               <div className="flex items-center justify-between">

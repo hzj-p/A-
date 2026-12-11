@@ -5,6 +5,7 @@ from app.api.deps import get_db
 from app.core.config import settings
 from app.services.market_data import (
     get_data_status,
+    get_industry_overview_from_db,
     get_market_overview_from_db,
     get_rankings_from_db,
     get_sector_overview_from_db,
@@ -25,6 +26,17 @@ async def overview(db: AsyncSession = Depends(get_db)) -> dict:
 @router.get("/sectors")
 async def sectors(db: AsyncSession = Depends(get_db)) -> dict:
     payload = await get_sector_overview_from_db(db)
+    if payload is None:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "missing_data", "message": "数据库暂无可用快照"},
+        )
+    return payload
+
+
+@router.get("/industries")
+async def industries(db: AsyncSession = Depends(get_db)) -> dict:
+    payload = await get_industry_overview_from_db(db)
     if payload is None:
         raise HTTPException(
             status_code=409,

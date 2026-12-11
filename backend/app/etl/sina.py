@@ -415,7 +415,18 @@ async def sync_sina(
 
         counts = {
             "securities": await upsert_rows(
-                db, Security, list(security_map.values()), ["symbol"]
+                db,
+                Security,
+                list(security_map.values()),
+                ["symbol"],
+                update_columns={
+                    "code",
+                    "name",
+                    "market",
+                    "board",
+                    "status",
+                    "is_st",
+                },
             ),
             "quotes": await upsert_rows(
                 db,

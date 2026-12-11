@@ -55,7 +55,7 @@ async def build_snapshot_for_date(
         )
     ).all()
 
-    window_start = trade_date - timedelta(days=60)
+    window_start = trade_date - timedelta(days=200)
     history = (
         await db.scalars(
             select(DailyQuote).where(
@@ -118,6 +118,56 @@ async def build_snapshot_for_date(
             if len(adjusted_closes) >= 21
             else None
         )
+        ret_60d = (
+            _pct_change(adjusted_closes[-1], adjusted_closes[-61])
+            if len(adjusted_closes) >= 61
+            else None
+        )
+
+        recent = series[-120:]
+        adjusted_highs = [
+            (item.high or item.close) * (item.adj_factor or Decimal(1))
+            for item in recent
+            if item.high is not None or item.close is not None
+        ]
+        adjusted_lows = [
+            (item.low or item.close) * (item.adj_factor or Decimal(1))
+            for item in recent
+            if item.low is not None or item.close is not None
+        ]
+        high_120d = max(adjusted_highs) if adjusted_highs else None
+        low_120d = min(adjusted_lows) if adjusted_lows else None
+
+        amplitude = None
+        if (
+            quote.high is not None
+            and quote.low is not None
+            and quote.pre_close not in (None, 0)
+        ):
+            amplitude = (
+                (quote.high - quote.low) / quote.pre_close * Decimal(100)
+            )
+
+        prior = series[:-1]
+        prior_volumes = [
+            item.volume for item in prior[-5:] if item.volume is not None
+        ]
+        volume_ratio = None
+        if quote.volume is not None and prior_volumes:
+            average_volume = Decimal(sum(prior_volumes)) / Decimal(
+                len(prior_volumes)
+            )
+            if average_volume != 0:
+                volume_ratio = Decimal(quote.volume) / average_volume
+
+        prior_amounts = [
+            item.amount for item in prior[-20:] if item.amount is not None
+        ]
+        avg_amount_20d = (
+            sum(prior_amounts) / Decimal(len(prior_amounts))
+            if prior_amounts
+            else None
+        )
 
         basic = basic_by_symbol.get(security.symbol)
         report = latest_report_by_symbol.get(security.symbol)
@@ -144,6 +194,7 @@ async def build_snapshot_for_date(
                 "snapshot_id": snapshot_id,
                 "market": security.market,
                 "board": security.board,
+                "industry": security.industry,
                 "name": security.name,
                 "trade_status": "trading",
                 "is_st": security.is_st,
@@ -152,6 +203,12 @@ async def build_snapshot_for_date(
                 "pct_chg": quote.pct_chg,
                 "ret_5d": ret_5d,
                 "ret_20d": ret_20d,
+                "ret_60d": ret_60d,
+                "amplitude": amplitude,
+                "volume_ratio": volume_ratio,
+                "high_120d": high_120d,
+                "low_120d": low_120d,
+                "avg_amount_20d": avg_amount_20d,
                 "amount": quote.amount,
                 "total_mv": basic.total_mv if basic else None,
                 "circ_mv": basic.circ_mv if basic else None,

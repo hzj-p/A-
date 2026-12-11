@@ -14,7 +14,11 @@ import AppShell from "@/components/AppShell";
 import StockTable from "@/components/StockTable";
 import { apiGet, ApiError } from "@/lib/api";
 import { formatMoney, formatPct, formatTime, pctColor } from "@/lib/format";
-import type { MarketOverview, RankingResponse } from "@/lib/types";
+import type {
+  IndustryResponse,
+  MarketOverview,
+  RankingResponse,
+} from "@/lib/types";
 
 interface DashboardAnnouncement {
   id: string;
@@ -35,6 +39,7 @@ interface WatchItem {
 export default function DashboardPage() {
   const [overview, setOverview] = useState<MarketOverview | null>(null);
   const [ranking, setRanking] = useState<RankingResponse | null>(null);
+  const [industries, setIndustries] = useState<IndustryResponse | null>(null);
   const [announcements, setAnnouncements] = useState<DashboardAnnouncement[]>(
     [],
   );
@@ -49,12 +54,14 @@ export default function DashboardPage() {
       apiGet<{ items: DashboardAnnouncement[] }>(
         "/api/announcements/search?page_size=5",
       ),
+      apiGet<IndustryResponse>("/api/market/industries"),
     ])
-      .then(([market, rank, anns]) => {
+      .then(([market, rank, anns, industryData]) => {
         if (!active) return;
         setOverview(market);
         setRanking(rank);
         setAnnouncements(anns.items);
+        setIndustries(industryData);
       })
       .catch((err) => {
         if (active) {
@@ -161,6 +168,48 @@ export default function DashboardPage() {
                 className="bg-gradient-to-r from-emerald-400 to-green-500"
                 style={{ width: `${down}%` }}
               />
+            </div>
+          </section>
+        ) : null}
+
+        {industries ? (
+          <section className="rounded-2xl border border-slate-200/80 bg-white/90 p-5 shadow-sm backdrop-blur">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-semibold text-slate-900">行业热度</h2>
+              <Link
+                href="/sectors"
+                className="inline-flex items-center gap-1 text-xs text-blue-600 hover:underline"
+              >
+                全部行业
+                <ArrowUpRight size={12} />
+              </Link>
+            </div>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-6">
+              {[...industries.items]
+                .sort(
+                  (a, b) => (b.avg_pct_chg ?? -999) - (a.avg_pct_chg ?? -999),
+                )
+                .slice(0, 6)
+                .map((item) => (
+                  <div
+                    key={item.industry}
+                    className="rounded-xl border border-slate-100 bg-slate-50/70 px-3 py-2"
+                  >
+                    <div className="truncate text-xs font-medium text-slate-700">
+                      {item.industry}
+                    </div>
+                    <div
+                      className={`mt-1 text-lg font-semibold tabular-nums ${pctColor(
+                        item.avg_pct_chg,
+                      )}`}
+                    >
+                      {formatPct(item.avg_pct_chg)}
+                    </div>
+                    <div className="mt-0.5 text-[10px] text-slate-400">
+                      {item.count} 只 · 涨 {item.advances}
+                    </div>
+                  </div>
+                ))}
             </div>
           </section>
         ) : null}

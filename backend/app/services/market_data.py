@@ -221,28 +221,17 @@ async def compare_stocks_from_db(
     }
 
 
-async def get_sector_overview_from_db(
-    db: AsyncSession,
-) -> dict[str, Any] | None:
-    trade_date = await latest_snapshot_date(db)
-    if trade_date is None:
-        return None
-    rows = (
-        await db.scalars(
-            select(StockDailySnapshot).where(
-                StockDailySnapshot.trade_date == trade_date
-            )
-        )
-    ).all()
-    if not rows:
-        return None
-
+def _build_group_overview(
+    rows: list[StockDailySnapshot],
+    label_key: str,
+    getter,
+) -> list[dict[str, Any]]:
     groups: dict[str, list[StockDailySnapshot]] = defaultdict(list)
     for row in rows:
-        groups[row.board or "其他"].append(row)
+        groups[getter(row) or "其他"].append(row)
 
     items = []
-    for board, group in groups.items():
+    for label, group in groups.items():
         advances = sum(
             1 for row in group if row.pct_chg is not None and row.pct_chg > 0
         )
@@ -259,7 +248,7 @@ async def get_sector_overview_from_db(
         )[:5]
         items.append(
             {
-                "board": board,
+                label_key: label,
                 "count": len(group),
                 "advances": advances,
                 "declines": declines,
@@ -283,7 +272,55 @@ async def get_sector_overview_from_db(
         )
 
     items.sort(key=lambda item: item["count"], reverse=True)
-    return {"trade_date": trade_date.isoformat(), "items": items}
+    return items
+
+
+async def _load_latest_snapshot(
+    db: AsyncSession,
+) -> tuple[date, list[StockDailySnapshot]] | None:
+    trade_date = await latest_snapshot_date(db)
+    if trade_date is None:
+        return None
+    rows = (
+        await db.scalars(
+            select(StockDailySnapshot).where(
+                StockDailySnapshot.trade_date == trade_date
+            )
+        )
+    ).all()
+    if not rows:
+        return None
+    return trade_date, list(rows)
+
+
+async def get_sector_overview_from_db(
+    db: AsyncSession,
+) -> dict[str, Any] | None:
+    loaded = await _load_latest_snapshot(db)
+    if loaded is None:
+        return None
+    trade_date, rows = loaded
+    return {
+        "trade_date": trade_date.isoformat(),
+        "items": _build_group_overview(
+            rows, "board", lambda row: row.board
+        ),
+    }
+
+
+async def get_industry_overview_from_db(
+    db: AsyncSession,
+) -> dict[str, Any] | None:
+    loaded = await _load_latest_snapshot(db)
+    if loaded is None:
+        return None
+    trade_date, rows = loaded
+    return {
+        "trade_date": trade_date.isoformat(),
+        "items": _build_group_overview(
+            rows, "industry", lambda row: row.industry
+        ),
+    }
 
 
 async def get_market_overview_from_db(
@@ -409,6 +446,7 @@ async def get_rankings_from_db(
                 "name": item.name,
                 "market": item.market,
                 "board": item.board,
+                "industry": item.industry,
                 "is_st": item.is_st,
                 "trade_status": item.trade_status,
                 "latest_price": _float(latest_price),
@@ -425,6 +463,12 @@ async def get_rankings_from_db(
                 "net_profit_yoy": _float(item.net_profit_yoy),
                 "ret_5d": _float(item.ret_5d),
                 "ret_20d": _float(item.ret_20d),
+                "ret_60d": _float(item.ret_60d),
+                "amplitude": _float(item.amplitude),
+                "volume_ratio": _float(item.volume_ratio),
+                "high_120d": _float(item.high_120d),
+                "low_120d": _float(item.low_120d),
+                "avg_amount_20d": _float(item.avg_amount_20d),
                 "price_time": price_time,
                 "quote_level": quote_level,
                 "source": source,
@@ -472,17 +516,35 @@ async def get_stock_from_db(
     if item is None:
         return None
 
+    intraday = await db.get(
+        IntradaySnapshot, (trade_date, symbol.upper())
+    )
+    security = await db.get(Security, item.symbol)
+    latest_price = intraday.latest_price if intraday else item.close
+    pct_chg = intraday.pct_chg if intraday else item.pct_chg
+    amount = intraday.amount if intraday else item.amount
+    price_time = (
+        _beijing_iso(intraday.price_time)
+        if intraday
+        else f"{trade_date.isoformat()}T15:00:00+08:00"
+    )
+
     return {
         "symbol": item.symbol,
         "code": item.symbol.split(".")[0],
         "name": item.name,
         "market": item.market,
         "board": item.board,
+        "industry": item.industry
+        or (security.industry if security else None),
+        "industry_detail": security.industry_detail if security else None,
+        "main_business": security.main_business if security else None,
+        "province": security.province if security else None,
         "is_st": item.is_st,
         "trade_status": item.trade_status,
-        "latest_price": _float(item.close),
-        "pct_chg": _float(item.pct_chg),
-        "amount": _float(item.amount),
+        "latest_price": _float(latest_price),
+        "pct_chg": _float(pct_chg),
+        "amount": _float(amount),
         "turnover_rate": _float(item.turnover_rate),
         "total_mv": _float(item.total_mv),
         "circ_mv": _float(item.circ_mv),
@@ -493,9 +555,15 @@ async def get_stock_from_db(
         "net_profit_yoy": _float(item.net_profit_yoy),
         "ret_5d": _float(item.ret_5d),
         "ret_20d": _float(item.ret_20d),
-        "price_time": f"{trade_date.isoformat()}T15:00:00+08:00",
-        "quote_level": "eod",
-        "source": item.source,
+        "ret_60d": _float(item.ret_60d),
+        "amplitude": _float(item.amplitude),
+        "volume_ratio": _float(item.volume_ratio),
+        "high_120d": _float(item.high_120d),
+        "low_120d": _float(item.low_120d),
+        "avg_amount_20d": _float(item.avg_amount_20d),
+        "price_time": price_time,
+        "quote_level": intraday.quote_level if intraday else "eod",
+        "source": intraday.source if intraday else item.source,
         "trade_date": trade_date.isoformat(),
         "financials": {
             "report_period": None,
@@ -503,6 +571,55 @@ async def get_stock_from_db(
             "revenue_yoy": _float(item.revenue_yoy),
             "net_profit_yoy": _float(item.net_profit_yoy),
         },
+    }
+
+
+async def get_stock_profile_from_db(
+    db: AsyncSession, symbol: str
+) -> dict[str, Any] | None:
+    """个股研究档案：一次返回行情、财务、公告和同行业样本。"""
+
+    stock = await get_stock_from_db(db, symbol)
+    if stock is None:
+        return None
+
+    financials = await get_financials_from_db(db, symbol)
+    announcements = await get_announcements_from_db(db, symbol, limit=8)
+
+    peers: list[dict[str, Any]] = []
+    industry = stock.get("industry")
+    if industry:
+        trade_date = await latest_snapshot_date(db)
+        if trade_date is not None:
+            rows = (
+                await db.scalars(
+                    select(StockDailySnapshot)
+                    .where(
+                        StockDailySnapshot.trade_date == trade_date,
+                        StockDailySnapshot.industry == industry,
+                        StockDailySnapshot.symbol != stock["symbol"],
+                    )
+                    .order_by(StockDailySnapshot.total_mv.desc())
+                    .limit(8)
+                )
+            ).all()
+            peers = [
+                {
+                    "symbol": row.symbol,
+                    "name": row.name,
+                    "latest_price": _float(row.close),
+                    "pct_chg": _float(row.pct_chg),
+                    "total_mv": _float(row.total_mv),
+                    "pe_ttm": _float(row.pe_ttm),
+                }
+                for row in rows
+            ]
+
+    return {
+        **stock,
+        "financials": financials or stock["financials"],
+        "announcements": announcements,
+        "industry_peers": peers,
     }
 
 
