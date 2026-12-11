@@ -504,6 +504,28 @@ export interface ConvertibleBondsResponse {
   }>;
 }
 
+export interface IndustryFundFlowResponse {
+  trade_date: string;
+  flow_type: string;
+  total: number;
+  net_inflow_total: number | null;
+  net_outflow_total: number | null;
+  rows: Array<{
+    category: string;
+    name: string;
+    avg_pct_chg: number | null;
+    in_amount: number | null;
+    out_amount: number | null;
+    net_amount: number | null;
+    net_ratio: number | null;
+    turnover: number | null;
+    leader_symbol: string | null;
+    leader_name: string | null;
+    leader_pct_chg: number | null;
+    leader_net_ratio: number | null;
+  }>;
+}
+
 export interface ScreenerField {
   field: string;
   label: string;

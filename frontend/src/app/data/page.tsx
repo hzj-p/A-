@@ -40,6 +40,7 @@ const TABLE_LABELS: Record<string, string> = {
   etf_snapshots: "ETF 行情",
   reit_snapshots: "REITs 行情",
   convertible_bond_snapshots: "可转债",
+  industry_fund_flows: "行业资金流",
 };
 
 export default function DataPage() {

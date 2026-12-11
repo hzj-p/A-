@@ -9,6 +9,7 @@ from app.db.models import (
     DividendPlan,
     DragonTigerDetail,
     EtfSnapshot,
+    IndustryFundFlow,
     MarginDetail,
     NorthboundFlow,
     NorthboundHolding,
@@ -225,6 +226,23 @@ async def _seed() -> None:
             )
         )
         db.add(
+            IndustryFundFlow(
+                trade_date=CAPITAL_DAY,
+                category="test_industry",
+                flow_type="broad",
+                name="测试行业",
+                avg_pct_chg=Decimal("1.20"),
+                in_amount=Decimal(3000000),
+                out_amount=Decimal(2000000),
+                net_amount=Decimal(1000000),
+                net_ratio=Decimal("5.00"),
+                leader_symbol=SYMBOLS[0],
+                leader_name="测试证券1",
+                leader_pct_chg=Decimal("3.00"),
+                source="test",
+            )
+        )
+        db.add(
             ShareholderCount(
                 symbol=SYMBOLS[0],
                 end_date=CAPITAL_DAY,
@@ -315,6 +333,11 @@ async def _cleanup() -> None:
                 ConvertibleBondSnapshot.symbol == "999303.SH"
             )
         )
+        await db.execute(
+            delete(IndustryFundFlow).where(
+                IndustryFundFlow.trade_date == CAPITAL_DAY
+            )
+        )
         await db.commit()
 
 
@@ -385,5 +408,9 @@ async def test_industry_overview_and_stock_profile(client):
         bonds = await client.get("/api/market/convertible-bonds?limit=5")
         assert bonds.status_code == 200
         assert bonds.json()["rows"][0]["underlying_symbol"] == "999101.SH"
+        flow = await client.get("/api/market/industry-fund-flow?limit=5")
+        assert flow.status_code == 200
+        assert flow.json()["rows"][0]["net_amount"] == 1000000.0
+        assert flow.json()["net_inflow_total"] == 1000000.0
     finally:
         await _cleanup()

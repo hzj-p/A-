@@ -27,6 +27,7 @@ from app.etl.corporate import sync_corporate
 from app.etl.events import sync_events
 from app.etl.financials import sync_financials
 from app.etl.industry import sync_industry_profile
+from app.etl.industry_flow import sync_industry_flow
 from app.etl.instruments import sync_instruments
 from app.etl.minute_poll import is_trading_day, is_trading_time, now_china
 from app.etl.sina import sync_realtime_quotes, sync_sina
@@ -147,6 +148,9 @@ async def main(args: argparse.Namespace) -> None:
     instruments_clock = datetime.strptime(
         args.instruments_time, "%H:%M"
     ).time()
+    industry_flow_clock = datetime.strptime(
+        args.industry_flow_time, "%H:%M"
+    ).time()
     last_spot_at: datetime | None = None
     last_snapshot_date: date | None = None
     last_eod_date: date | None = None
@@ -157,6 +161,7 @@ async def main(args: argparse.Namespace) -> None:
     last_events_date: date | None = None
     last_corporate_date: date | None = None
     last_instruments_date: date | None = None
+    last_industry_flow_date: date | None = None
     lock_conn = None
 
     if settings.database_url.startswith("postgresql"):
@@ -281,6 +286,21 @@ async def main(args: argparse.Namespace) -> None:
                         last_instruments_date = current.date()
 
                 if (
+                    args.industry_flow
+                    and trading_day
+                    and current.time() >= industry_flow_clock
+                    and last_industry_flow_date != current.date()
+                ):
+                    ok = await run_job(
+                        "行业资金流同步",
+                        sync_industry_flow(db),
+                        db=db,
+                        timeout=300,
+                    )
+                    if ok:
+                        last_industry_flow_date = current.date()
+
+                if (
                     last_announcement_at is None
                     or (current - last_announcement_at).total_seconds()
                     >= args.announcement_interval * 60
@@ -354,6 +374,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--events-time", default="19:30")
     parser.add_argument("--corporate-time", default="19:40")
     parser.add_argument("--instruments-time", default="19:50")
+    parser.add_argument("--industry-flow-time", default="20:00")
     parser.add_argument("--announcement-interval", type=int, default=360)
     parser.add_argument("--announcement-days", type=int, default=2)
     parser.add_argument("--announcement-max-pages", type=int, default=20)
@@ -366,6 +387,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--no-instruments", dest="instruments", action="store_false"
     )
+    parser.add_argument(
+        "--no-industry-flow", dest="industry_flow", action="store_false"
+    )
     parser.set_defaults(
         financials=True,
         industry=True,
@@ -373,6 +397,7 @@ def build_parser() -> argparse.ArgumentParser:
         events=True,
         corporate=True,
         instruments=True,
+        industry_flow=True,
     )
     parser.add_argument("--log-file", default="data_flow.log")
     parser.add_argument("--once", action="store_true")

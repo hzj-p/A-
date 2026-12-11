@@ -25,6 +25,7 @@ from app.db.models import (
     EtfSnapshot,
     FinancialReport,
     IndexQuote,
+    IndustryFundFlow,
     IntradaySnapshot,
     MarginDetail,
     MinuteQuote,
@@ -83,6 +84,7 @@ async def get_data_status(db: AsyncSession) -> dict[str, Any]:
         "etf_snapshots": EtfSnapshot,
         "reit_snapshots": ReitSnapshot,
         "convertible_bond_snapshots": ConvertibleBondSnapshot,
+        "industry_fund_flows": IndustryFundFlow,
     }
     counts: dict[str, int] = {}
     for name, model in tables.items():
@@ -821,6 +823,81 @@ async def get_convertible_bonds_from_db(
                 if row.expire_date
                 else None,
                 "trade_date": row.trade_date.isoformat(),
+            }
+            for row in rows
+        ],
+    }
+
+
+async def get_industry_fund_flow_from_db(
+    db: AsyncSession,
+    flow_type: str = "broad",
+    limit: int = 50,
+) -> dict[str, Any] | None:
+    latest = await db.scalar(
+        select(func.max(IndustryFundFlow.trade_date)).where(
+            IndustryFundFlow.flow_type == flow_type
+        )
+    )
+    if latest is None:
+        return None
+    rows = (
+        await db.scalars(
+            select(IndustryFundFlow)
+            .where(
+                IndustryFundFlow.trade_date == latest,
+                IndustryFundFlow.flow_type == flow_type,
+            )
+            .order_by(IndustryFundFlow.net_amount.desc())
+            .limit(limit)
+        )
+    ).all()
+    if not rows:
+        return None
+    base_conditions = (
+        IndustryFundFlow.trade_date == latest,
+        IndustryFundFlow.flow_type == flow_type,
+    )
+    total = int(
+        await db.scalar(
+            select(func.count())
+            .select_from(IndustryFundFlow)
+            .where(*base_conditions)
+        )
+        or 0
+    )
+    inflow = await db.scalar(
+        select(func.sum(IndustryFundFlow.net_amount)).where(
+            *base_conditions,
+            IndustryFundFlow.net_amount > 0,
+        )
+    )
+    outflow = await db.scalar(
+        select(func.sum(IndustryFundFlow.net_amount)).where(
+            *base_conditions,
+            IndustryFundFlow.net_amount < 0,
+        )
+    )
+    return {
+        "trade_date": latest.isoformat(),
+        "flow_type": flow_type,
+        "total": total,
+        "net_inflow_total": _float(inflow),
+        "net_outflow_total": _float(outflow),
+        "rows": [
+            {
+                "category": row.category,
+                "name": row.name,
+                "avg_pct_chg": _float(row.avg_pct_chg),
+                "in_amount": _float(row.in_amount),
+                "out_amount": _float(row.out_amount),
+                "net_amount": _float(row.net_amount),
+                "net_ratio": _float(row.net_ratio),
+                "turnover": _float(row.turnover),
+                "leader_symbol": row.leader_symbol,
+                "leader_name": row.leader_name,
+                "leader_pct_chg": _float(row.leader_pct_chg),
+                "leader_net_ratio": _float(row.leader_net_ratio),
             }
             for row in rows
         ],

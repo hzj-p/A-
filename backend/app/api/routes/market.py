@@ -11,6 +11,7 @@ from app.services.market_data import (
     get_dividends_from_db,
     get_dragon_tiger_from_db,
     get_etfs_from_db,
+    get_industry_fund_flow_from_db,
     get_industry_overview_from_db,
     get_market_overview_from_db,
     get_pledges_from_db,
@@ -51,6 +52,23 @@ async def industries(db: AsyncSession = Depends(get_db)) -> dict:
         raise HTTPException(
             status_code=409,
             detail={"code": "missing_data", "message": "数据库暂无可用快照"},
+        )
+    return payload
+
+
+@router.get("/industry-fund-flow")
+async def industry_fund_flow(
+    flow_type: str = Query(default="broad", pattern="^(broad|detail)$"),
+    limit: int = Query(default=60, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    payload = await get_industry_fund_flow_from_db(
+        db, flow_type=flow_type, limit=limit
+    )
+    if payload is None:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "missing_data", "message": "行业资金流尚未同步"},
         )
     return payload
 

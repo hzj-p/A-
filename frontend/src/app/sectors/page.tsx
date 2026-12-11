@@ -1,6 +1,6 @@
 "use client";
 
-import { Factory, Layers, TrendingUp } from "lucide-react";
+import { ArrowDownUp, Factory, Layers, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
 
@@ -8,6 +8,7 @@ import AppShell from "@/components/AppShell";
 import { apiGet } from "@/lib/api";
 import { formatMoney, formatPct, pctColor } from "@/lib/format";
 import type {
+  IndustryFundFlowResponse,
   IndustryResponse,
   SectorItem,
   SectorResponse,
@@ -102,9 +103,10 @@ function GroupCard({
 }
 
 export default function SectorsPage() {
-  const [tab, setTab] = useState<"board" | "industry">("industry");
+  const [tab, setTab] = useState<"board" | "industry" | "flow">("industry");
   const [sectors, setSectors] = useState<SectorResponse | null>(null);
   const [industries, setIndustries] = useState<IndustryResponse | null>(null);
+  const [flow, setFlow] = useState<IndustryFundFlowResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -118,10 +120,20 @@ export default function SectorsPage() {
       .catch((err) =>
         setError(err instanceof Error ? err.message : "行业数据加载失败"),
       );
+    apiGet<IndustryFundFlowResponse>(
+      "/api/market/industry-fund-flow?flow_type=broad&limit=60",
+    )
+      .then(setFlow)
+      .catch((err) =>
+        setError(err instanceof Error ? err.message : "行业资金流加载失败"),
+      );
   }, []);
 
-  const current = tab === "industry" ? industries : sectors;
+  const current =
+    tab === "industry" ? industries : tab === "board" ? sectors : null;
   const items: GroupItem[] = current?.items ?? [];
+  const currentDate =
+    tab === "flow" ? flow?.trade_date : current?.trade_date;
 
   return (
     <AppShell>
@@ -136,13 +148,13 @@ export default function SectorsPage() {
                 市场结构
               </h1>
               <p className="mt-1 text-sm text-slate-500">
-                按行业或上市板块查看涨跌分布、成交额与领涨股。
+                按行业、上市板块或资金流查看涨跌分布、成交额与领涨股。
               </p>
             </div>
           </div>
-          {current ? (
+          {currentDate ? (
             <span className="rounded-full border border-slate-200 bg-white/80 px-3 py-1.5 text-xs text-slate-500 shadow-sm">
-              数据日 {current.trade_date}
+              数据日 {currentDate}
             </span>
           ) : null}
         </header>
@@ -152,6 +164,7 @@ export default function SectorsPage() {
             [
               { key: "industry", label: "行业", icon: Factory },
               { key: "board", label: "上市板块", icon: Layers },
+              { key: "flow", label: "资金流", icon: ArrowDownUp },
             ] as const
           ).map((item) => {
             const Icon = item.icon;
@@ -179,17 +192,117 @@ export default function SectorsPage() {
           </div>
         ) : null}
 
-        <div className="grid gap-4 lg:grid-cols-2">
-          {items.map((item) => (
-            <GroupCard
-              key={item.industry ?? item.board}
-              item={item}
-              label={(item.industry ?? item.board ?? "其他")}
-            />
-          ))}
-        </div>
+        {tab === "flow" ? (
+          <section className="space-y-3">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="rounded-2xl border border-slate-200/80 bg-white/90 px-4 py-3 shadow-sm">
+                <div className="text-xs text-slate-400">净流入行业合计</div>
+                <div className="mt-1 text-xl font-semibold tabular-nums text-red-600">
+                  {formatMoney(flow?.net_inflow_total)}
+                </div>
+              </div>
+              <div className="rounded-2xl border border-slate-200/80 bg-white/90 px-4 py-3 shadow-sm">
+                <div className="text-xs text-slate-400">净流出行业合计</div>
+                <div className="mt-1 text-xl font-semibold tabular-nums text-emerald-600">
+                  {formatMoney(flow?.net_outflow_total)}
+                </div>
+              </div>
+              <div className="rounded-2xl border border-slate-200/80 bg-white/90 px-4 py-3 shadow-sm">
+                <div className="text-xs text-slate-400">统计口径</div>
+                <div className="mt-1 text-sm font-medium text-slate-800">
+                  新浪传统行业板块 · 当日
+                </div>
+              </div>
+            </div>
+            <div className="overflow-x-auto rounded-2xl border border-slate-200/80 bg-white/90 shadow-sm">
+              <table className="min-w-full text-sm">
+                <thead className="bg-slate-50/80 text-left text-[11px] text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3 font-medium">行业</th>
+                    <th className="px-4 py-3 text-right font-medium">平均涨跌</th>
+                    <th className="px-4 py-3 text-right font-medium">净流入</th>
+                    <th className="px-4 py-3 text-right font-medium">净占比</th>
+                    <th className="px-4 py-3 text-right font-medium">流入 / 流出</th>
+                    <th className="px-4 py-3 font-medium">领涨股</th>
+                    <th className="px-4 py-3 text-right font-medium">领涨涨幅</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {(flow?.rows ?? []).map((row) => (
+                    <tr key={row.category} className="hover:bg-blue-50/40">
+                      <td className="whitespace-nowrap px-4 py-3 font-medium text-slate-800">
+                        {row.name}
+                      </td>
+                      <td
+                        className={`whitespace-nowrap px-4 py-3 text-right tabular-nums ${pctColor(
+                          row.avg_pct_chg,
+                        )}`}
+                      >
+                        {formatPct(row.avg_pct_chg)}
+                      </td>
+                      <td
+                        className={`whitespace-nowrap px-4 py-3 text-right tabular-nums ${pctColor(
+                          row.net_amount,
+                        )}`}
+                      >
+                        {formatMoney(row.net_amount)}
+                      </td>
+                      <td
+                        className={`whitespace-nowrap px-4 py-3 text-right tabular-nums ${pctColor(
+                          row.net_ratio,
+                        )}`}
+                      >
+                        {formatPct(row.net_ratio)}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-right text-xs tabular-nums text-slate-500">
+                        {formatMoney(row.in_amount)} /{" "}
+                        {formatMoney(row.out_amount)}
+                      </td>
+                      <td className="whitespace-nowrap px-4 py-3 text-xs">
+                        {row.leader_symbol ? (
+                          <Link
+                            href={`/stocks/${row.leader_symbol}`}
+                            className="text-blue-600 hover:underline"
+                          >
+                            {row.leader_name ?? row.leader_symbol}
+                          </Link>
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td
+                        className={`whitespace-nowrap px-4 py-3 text-right tabular-nums ${pctColor(
+                          row.leader_pct_chg,
+                        )}`}
+                      >
+                        {formatPct(row.leader_pct_chg)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              {!flow ? (
+                <p className="p-8 text-center text-sm text-slate-400">
+                  行业资金流同步中…
+                </p>
+              ) : null}
+            </div>
+          </section>
+        ) : null}
 
-        {!current && !error ? (
+        {tab !== "flow" ? (
+          <div className="grid gap-4 lg:grid-cols-2">
+            {items.map((item) => (
+              <GroupCard
+                key={item.industry ?? item.board}
+                item={item}
+                label={(item.industry ?? item.board ?? "其他")}
+              />
+            ))}
+          </div>
+        ) : null}
+
+        {!current && tab !== "flow" && !error ? (
           <div className="rounded-2xl border border-dashed border-slate-300 bg-white/80 p-10 text-center text-sm text-slate-400">
             市场结构加载中…
           </div>

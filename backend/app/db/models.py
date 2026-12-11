@@ -884,6 +884,55 @@ class ConvertibleBondSnapshot(Base):
     )
 
 
+class IndustryFundFlow(Base):
+    """行业资金流：新浪行业板块的当日资金净流入与领涨股。"""
+
+    __tablename__ = "industry_fund_flows"
+
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True, index=True)
+    category: Mapped[str] = mapped_column(String(32), primary_key=True)
+    flow_type: Mapped[str] = mapped_column(
+        String(8), primary_key=True, default="broad", nullable=False
+    )
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    avg_pct_chg: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    in_amount: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    out_amount: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    net_amount: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    net_ratio: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    turnover: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 4), nullable=True
+    )
+    leader_symbol: Mapped[str | None] = mapped_column(
+        String(16), nullable=True
+    )
+    leader_name: Mapped[str | None] = mapped_column(
+        String(64), nullable=True
+    )
+    leader_pct_chg: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    leader_net_ratio: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    source: Mapped[str] = mapped_column(
+        String(16), default="sina", nullable=False
+    )
+    fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
 class DataSyncBatch(Base):
     __tablename__ = "data_sync_batches"
 

@@ -6,7 +6,7 @@
 
 - `backend/`：FastAPI + SQLAlchemy（异步）+ JWT 登录 + 积分额度 + PostgreSQL 行情/快照 + DeepSeek 解析 + SSE 对话
 - `frontend/`：Next.js 16 + React 19 + Tailwind + lightweight-charts K 线
-- `docs/`：技术方案设计文档（V1.18）
+- `docs/`：技术方案设计文档（V1.19）
 - `docker-compose.yml`：PostgreSQL 16 + Redis 7（本机已有 PostgreSQL 18 / Memurai，可直接用）
 
 > 本机已切到 PostgreSQL，并用新浪公开接口灌入 **5,224 只沪深股票** 的最新快照，
@@ -127,6 +127,7 @@ API_BASE_URL=http://127.0.0.1:8002 npm run dev
 | REITs | `reit_snapshots`、`GET /api/market/reits` | 沪深公募 REITs 行情、资产类型、基金规模 |
 | 可转债 | `convertible_bond_snapshots`、`GET /api/market/convertible-bonds` | 可转债行情、转股溢价、正股、评级、发行规模 |
 | 交易品种页 | 前端 `/instruments` | ETF / REITs / 可转债切换查看 |
+| 行业资金流 | `industry_fund_flows`、`GET /api/market/industry-fund-flow` | 48 个传统行业 + 154 个细分行业的净流入、净占比、领涨股 |
 | 常驻数据流 | `python -m app.etl.data_flow` | 盘中定时刷新全市场、收盘建日终快照、定时公告、每周财务；带进程锁和滚动日志 |
 | 健康检查 | `GET /api/health` | 检查数据库与模型配置 |
 | 开发登录 | `POST /api/auth/login` | 手机号 + 固定验证码；写 HttpOnly Cookie |
@@ -200,6 +201,7 @@ cd backend
 - **1,746 只 ETF** 最新行情
 - **100 只公募 REITs** 最新行情
 - **303 只可转债** 行情与发行要素
+- **202 条行业资金流**（48 个传统行业 + 154 个细分行业）
 - **3,027 条财务报告**（东财数据中心，2026 Q3）
 - **1,392 条公告**（巨潮资讯，最近 7 天）
 - **3 条指数行情**（上证、深证、沪深 300）
@@ -246,6 +248,7 @@ PostgreSQL 数据目录：`D:\software\PostgreSQL\data`。
 | `etf_snapshots` | ETF 行情 |
 | `reit_snapshots` | REITs 行情 |
 | `convertible_bond_snapshots` | 可转债行情与要素 |
+| `industry_fund_flows` | 行业资金流 |
 | `usage_ledger` | 模型积分流水 |
 
 查看方式：
@@ -342,6 +345,19 @@ cd backend
 - 可转债：东方财富可转债列表取发行要素，新浪批量报价；按初始转股价和正股价格计算转股溢价；
 - 三类品种独立成表，不混入 A 股选股快照。
 
+### 行业资金流：新浪财经
+
+```bash
+cd backend
+..\.venv\Scripts\python.exe -m app.etl.industry_flow
+```
+
+- 传统行业（broad）：约 48 个板块；
+- 细分行业（detail）：约 154 个板块；
+- 保存净流入、流入/流出额、净占比、平均涨跌幅、领涨股；
+- 金额单位统一为元，比例转百分比；
+- 行业页 `/sectors` 的“资金流”标签展示 broad 口径，接口可切换 `flow_type=detail`。
+
 ### 公告：巨潮资讯
 
 拉最近 N 天的公告标题、披露时间与原文链接，不镜像全文：
@@ -413,6 +429,7 @@ backend/scripts/install_minute_poll_task.ps1 # 管理员 PowerShell 注册计划
 - 每个交易日 19:30 后同步龙虎榜、大宗交易和股东户数；
 - 每个交易日 19:40 后同步分红、解禁和股权质押，并重建快照；
 - 每个交易日 19:50 后同步 ETF、REITs 和可转债行情；
+- 每个交易日 20:00 后同步行业资金流；
 - 用 PostgreSQL advisory lock 防止多个实例重复跑；日志同时写控制台和 `backend/data_flow.log`（5MB 滚动，保留 5 份）。
 
 ```bash
@@ -668,6 +685,7 @@ K 线图交互：
 | 事件 | `dragon_tiger_details`、`block_trades`、`shareholder_counts` | 龙虎榜、大宗交易、股东户数 |
 | 公司行动 | `dividend_plans`、`unlock_events`、`pledge_snapshots` | 分红送转、限售解禁、股权质押 |
 | 交易品种 | `etf_snapshots`、`reit_snapshots`、`convertible_bond_snapshots` | ETF、REITs、可转债最新行情 |
+| 行业资金 | `industry_fund_flows` | 行业净流入、净占比、领涨股 |
 | 服务快照 | `stock_daily_snapshot`、`intraday_snapshot` | 把跨表数据算成一行一只股票，查询只读快照 |
 | 聚合接口 | `/api/stocks/{symbol}/profile`、`/api/market/industries` | 把行情、财务、公告、行业样本组合成页面需要的结构 |
 
@@ -689,7 +707,7 @@ cd backend
 1. 补更多报告期财务和财务趋势图；
 2. 补用量明细页与公告全文检索；
 3. 接入申万/中信行业分类、行业指数和行业资金流；
-4. 补行业资金流、ETF 份额变化、可转债强赎/下修事件；
+4. 补 ETF 份额变化、可转债强赎/下修事件、龙虎榜游资席位；
 5. 用新 Alembic 迁移加 JSONB、分区和索引；
 6. 看板支持自定义卡片布局与自选排序；
 7. 提醒触发后增加站内信/邮件/浏览器通知。
