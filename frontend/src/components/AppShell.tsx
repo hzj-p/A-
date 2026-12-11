@@ -2,8 +2,10 @@
 
 import {
   ArrowLeftRight,
+  Bell,
   Database,
   FileText,
+  Layers,
   LineChart,
   MessageSquare,
   SlidersHorizontal,
@@ -20,8 +22,10 @@ const NAV = [
   { href: "/chat", label: "AI 对话", icon: MessageSquare },
   { href: "/screener", label: "选股", icon: SlidersHorizontal },
   { href: "/market", label: "市场", icon: LineChart },
+  { href: "/sectors", label: "板块", icon: Layers },
   { href: "/compare", label: "对比", icon: ArrowLeftRight },
   { href: "/announcements", label: "公告", icon: FileText },
+  { href: "/alerts", label: "提醒", icon: Bell },
   { href: "/data", label: "数据", icon: Database },
   { href: "/watchlist", label: "自选", icon: Star },
 ];

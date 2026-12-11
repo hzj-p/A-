@@ -29,6 +29,7 @@ from app.db.models import (
 from app.db.session import SessionLocal, init_db
 from app.etl.minute import fetch_and_store_minute
 from app.etl.upsert import upsert_rows
+from app.services.alerts import evaluate_alerts
 
 CHINA_TZ = timezone(timedelta(hours=8))
 
@@ -164,6 +165,10 @@ async def poll_once(
         except Exception as exc:
             print(f"  [{index}/{len(symbols)}] {symbol} 失败: {exc}")
         await asyncio.sleep(0.2)
+
+    triggered = await evaluate_alerts(db)
+    if triggered:
+        print(f"  触发提醒 {len(triggered)} 条")
     return len(symbols)
 
 

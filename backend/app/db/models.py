@@ -301,6 +301,30 @@ class MinuteQuote(Base):
     )
 
 
+class PriceAlert(Base):
+    """价格/涨跌幅提醒，由分钟轮询 worker 检查触发。"""
+
+    __tablename__ = "price_alerts"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True, default=new_id)
+    user_id: Mapped[str] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    symbol: Mapped[str] = mapped_column(String(16), index=True, nullable=False)
+    condition: Mapped[str] = mapped_column(String(32), nullable=False)
+    threshold: Mapped[Decimal] = mapped_column(Numeric(18, 4), nullable=False)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=True, nullable=False)
+    triggered_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    last_checked_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
 class SavedQuery(Base):
     __tablename__ = "saved_queries"
 

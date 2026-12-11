@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.api.routes import (
     account,
+    alerts,
     announcements,
     auth,
     chat,
@@ -51,6 +52,7 @@ for module in (
     stocks,
     usage,
     account,
+    alerts,
     announcements,
 ):
     app.include_router(module.router, prefix=settings.api_prefix)

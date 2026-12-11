@@ -6,7 +6,7 @@
 
 - `backend/`：FastAPI + SQLAlchemy（异步）+ JWT 登录 + 积分额度 + PostgreSQL 行情/快照 + DeepSeek 解析 + SSE 对话
 - `frontend/`：Next.js 16 + React 19 + Tailwind + lightweight-charts K 线
-- `docs/`：技术方案设计文档（V1.11）
+- `docs/`：技术方案设计文档（V1.12）
 - `docker-compose.yml`：PostgreSQL 16 + Redis 7（本机已有 PostgreSQL 18 / Memurai，可直接用）
 
 > 本机已切到 PostgreSQL，并用新浪公开接口灌入 **5,224 只沪深股票** 的最新快照，
@@ -119,6 +119,8 @@ API_BASE_URL=http://127.0.0.1:8002 npm run dev
 | 条件选股 | `GET /api/screener/fields`、`POST /api/screener/query` | 多条件组合、排序、分页；默认排除 ST |
 | 表格导出 | `POST /api/screener/export` | 按当前条件导出全部命中为 CSV；带 BOM，Excel 打开中文不乱码 |
 | 跨股比较 | `GET /api/stocks/compare` | 2–6 只股票按同一基准归一化为 100，比较多日走势与估值/财务指标 |
+| 市场板块 | `GET /api/market/sectors` | 主板/创业板/科创板涨跌分布、成交额和板块领涨股 |
+| 行情提醒 | `GET/POST/PATCH/DELETE /api/alerts` | 价格/涨跌幅阈值提醒，分钟轮询时检查并记录触发 |
 | 个股 | `GET /api/stocks/search`、`GET /api/stocks/{symbol}` | 行情、K 线、财务优先读数据库 |
 | K 线图 | 个股页 | 日 K + 分钟 K，lightweight-charts 蜡烛图 + 成交量；日 K 支持前复权/后复权 |
 | 分钟行情 | `GET /api/stocks/{symbol}/kline?period=1m` | 1 分钟 K 线，按需拉取并缓存，页面每分钟自动刷新 |
@@ -278,7 +280,8 @@ cd backend
 轮询会更新：
 
 - `minute_quotes`：最新 3 根 1 分钟 K；
-- `intraday_snapshot`：最新价、时间、成交额、涨跌幅（按昨收计算）。
+- `intraday_snapshot`：最新价、时间、成交额、涨跌幅（按昨收计算）；
+- 检查已启用的价格/涨跌幅提醒，触发后写入 `triggered_at`。
 
 开机自启：
 

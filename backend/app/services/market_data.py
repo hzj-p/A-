@@ -221,6 +221,71 @@ async def compare_stocks_from_db(
     }
 
 
+async def get_sector_overview_from_db(
+    db: AsyncSession,
+) -> dict[str, Any] | None:
+    trade_date = await latest_snapshot_date(db)
+    if trade_date is None:
+        return None
+    rows = (
+        await db.scalars(
+            select(StockDailySnapshot).where(
+                StockDailySnapshot.trade_date == trade_date
+            )
+        )
+    ).all()
+    if not rows:
+        return None
+
+    groups: dict[str, list[StockDailySnapshot]] = defaultdict(list)
+    for row in rows:
+        groups[row.board or "其他"].append(row)
+
+    items = []
+    for board, group in groups.items():
+        advances = sum(
+            1 for row in group if row.pct_chg is not None and row.pct_chg > 0
+        )
+        declines = sum(
+            1 for row in group if row.pct_chg is not None and row.pct_chg < 0
+        )
+        values = [float(row.pct_chg) for row in group if row.pct_chg is not None]
+        amount = sum(float(row.amount or 0) for row in group)
+        total_mv = sum(float(row.total_mv or 0) for row in group)
+        top = sorted(
+            group,
+            key=lambda row: float(row.pct_chg or -999),
+            reverse=True,
+        )[:5]
+        items.append(
+            {
+                "board": board,
+                "count": len(group),
+                "advances": advances,
+                "declines": declines,
+                "flats": len(group) - advances - declines,
+                "avg_pct_chg": round(sum(values) / len(values), 4)
+                if values
+                else None,
+                "amount": amount,
+                "total_mv": total_mv,
+                "top": [
+                    {
+                        "symbol": row.symbol,
+                        "name": row.name,
+                        "latest_price": _float(row.close),
+                        "pct_chg": _float(row.pct_chg),
+                        "total_mv": _float(row.total_mv),
+                    }
+                    for row in top
+                ],
+            }
+        )
+
+    items.sort(key=lambda item: item["count"], reverse=True)
+    return {"trade_date": trade_date.isoformat(), "items": items}
+
+
 async def get_market_overview_from_db(
     db: AsyncSession,
 ) -> dict[str, Any] | None:

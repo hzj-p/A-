@@ -91,6 +91,47 @@ export interface Citation {
   url?: string;
 }
 
+export interface PriceAlertItem {
+  id: string;
+  symbol: string;
+  name: string;
+  condition:
+    | "price_above"
+    | "price_below"
+    | "pct_chg_above"
+    | "pct_chg_below";
+  threshold: number;
+  enabled: boolean;
+  triggered_at: string | null;
+  last_checked_at: string | null;
+  created_at: string;
+}
+
+export interface SectorTopItem {
+  symbol: string;
+  name: string;
+  latest_price: number | null;
+  pct_chg: number | null;
+  total_mv: number | null;
+}
+
+export interface SectorItem {
+  board: string;
+  count: number;
+  advances: number;
+  declines: number;
+  flats: number;
+  avg_pct_chg: number | null;
+  amount: number;
+  total_mv: number;
+  top: SectorTopItem[];
+}
+
+export interface SectorResponse {
+  trade_date: string;
+  items: SectorItem[];
+}
+
 export interface ComparePoint {
   date: string;
   value: number;

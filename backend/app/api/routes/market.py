@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db
@@ -7,6 +7,7 @@ from app.services.market_data import (
     get_data_status,
     get_market_overview_from_db,
     get_rankings_from_db,
+    get_sector_overview_from_db,
 )
 from app.services.ranking import get_market_overview, get_rankings
 
@@ -19,6 +20,17 @@ async def overview(db: AsyncSession = Depends(get_db)) -> dict:
     if stored is not None:
         return stored
     return get_market_overview()
+
+
+@router.get("/sectors")
+async def sectors(db: AsyncSession = Depends(get_db)) -> dict:
+    payload = await get_sector_overview_from_db(db)
+    if payload is None:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "missing_data", "message": "数据库暂无可用快照"},
+        )
+    return payload
 
 
 @router.get("/data-status")
