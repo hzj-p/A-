@@ -6,13 +6,16 @@ from app.core.config import settings
 from app.services.market_data import (
     get_block_trades_from_db,
     get_capital_overview_from_db,
+    get_convertible_bonds_from_db,
     get_data_status,
     get_dividends_from_db,
     get_dragon_tiger_from_db,
+    get_etfs_from_db,
     get_industry_overview_from_db,
     get_market_overview_from_db,
     get_pledges_from_db,
     get_rankings_from_db,
+    get_reits_from_db,
     get_sector_overview_from_db,
     get_shareholders_from_db,
     get_unlocks_from_db,
@@ -144,6 +147,49 @@ async def pledges(
         raise HTTPException(
             status_code=409,
             detail={"code": "missing_data", "message": "质押数据尚未同步"},
+        )
+    return payload
+
+
+@router.get("/etfs")
+async def etfs(
+    limit: int = Query(default=50, ge=1, le=200),
+    fund_type: str | None = Query(default=None),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    payload = await get_etfs_from_db(db, limit=limit, fund_type=fund_type)
+    if payload is None:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "missing_data", "message": "ETF 数据尚未同步"},
+        )
+    return payload
+
+
+@router.get("/reits")
+async def reits(
+    limit: int = Query(default=50, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    payload = await get_reits_from_db(db, limit=limit)
+    if payload is None:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "missing_data", "message": "REITs 数据尚未同步"},
+        )
+    return payload
+
+
+@router.get("/convertible-bonds")
+async def convertible_bonds(
+    limit: int = Query(default=50, ge=1, le=200),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    payload = await get_convertible_bonds_from_db(db, limit=limit)
+    if payload is None:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "missing_data", "message": "可转债数据尚未同步"},
         )
     return payload
 

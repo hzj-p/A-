@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档名称 | A 股研究助手技术方案设计文档 |
-| 版本 | V1.17（评审稿） |
+| 版本 | V1.18（评审稿） |
 | 日期 | 2026-12-10 |
 | 依据 | 《A 股研究助手产品需求文档》V0.1（2026-12-09，共 6 页） |
 | 适用范围 | P0 首版；包含 P1/P2 的扩展点设计 |
@@ -1301,6 +1301,7 @@ python -m app.etl.run --sync --start 2026-11-01 --end 2026-12-10
 | 资金面 | 每交易日 | 19:00 后 | `margin_details`、`northbound_holdings`、`northbound_flows`，并重建快照 |
 | 事件 | 每交易日 | 19:30 后 | `dragon_tiger_details`、`block_trades`、`shareholder_counts`，并重建快照 |
 | 公司行动 | 每交易日 | 19:40 后 | `dividend_plans`、`unlock_events`、`pledge_snapshots`，并重建快照 |
+| 交易品种 | 每交易日 | 19:50 后 | `etf_snapshots`、`reit_snapshots`、`convertible_bond_snapshots` |
 
 ### 8.8 融资融券与北向资金
 
@@ -1334,7 +1335,17 @@ python -m app.etl.run --sync --start 2026-11-01 --end 2026-12-10
 - 同步后重建最新快照，写入股息率、质押比例、下次解禁日期和占比；
 - 每日 19:40 后由 data_flow 调度。
 
-### 8.11 全市场历史回填
+### 8.11 ETF、REITs、可转债
+
+`python -m app.etl.instruments`：
+
+- ETF：新浪 `etf_hq_fund` 节点分页，失败自动重试；
+- REITs：上交所 `ssesuggestreitsdata.js` 取代码，深交所 `ShowReport` 产品列表取代码和规模，合并后用新浪批量报价；
+- 可转债：东方财富 `RPT_BOND_CB_LIST` 取要素，过滤已退市和未上市，新浪批量报价；
+- 转股溢价优先用初始转股价和正股快照收盘价计算；
+- 品种类型按名称关键词推断，保存到独立快照表。
+
+### 8.12 全市场历史回填
 
 `python -m app.etl.history_backfill` 用于补齐全市场日线：
 
@@ -1352,7 +1363,7 @@ python -m app.etl.history_backfill
 
 全市场约 5,224 只、每只 120 天，预计新增约 60 万条日线；请求间隔默认 0.15–0.2 秒。
 
-### 8.12 异常与降级
+### 8.13 异常与降级
 
 - 单一数据源失败：使用上一可用快照，页面标注“数据延迟”，不静默混用日期。
 - 部分字段缺失：返回 `partial` 状态与缺失数量，前端展示缺口。
@@ -1727,6 +1738,16 @@ data: {"trace_id":"...","elapsed_ms":1234,"snapshot_id":"..."}
 
 新增表：`dividend_plans`、`unlock_events`、`pledge_snapshots`，迁移 `0007_corporate_data`。
 
+### 9.17 ETF、REITs、可转债
+
+- `GET /api/market/etfs`：ETF 行情、成交额、换手率、规模，可按 `fund_type` 过滤；
+- `GET /api/market/reits`：沪深公募 REITs 行情、资产类型、基金规模；
+- `GET /api/market/convertible-bonds`：可转债行情、转股溢价、正股、评级、发行规模、到期日；
+- 前端 `/instruments` 标签切换三类品种；
+- 三类品种独立成表，不进入 A 股 `stock_daily_snapshot`，避免污染选股和行业统计。
+
+新增表：`etf_snapshots`、`reit_snapshots`、`convertible_bond_snapshots`，迁移 `0008_instrument_data`。
+
 ---
 
 ## 10. 前端设计
@@ -1744,6 +1765,7 @@ data: {"trace_id":"...","elapsed_ms":1234,"snapshot_id":"..."}
 | `/sectors` | 市场结构 | 一级行业 / 上市板块切换，涨跌分布、成交额、领涨股 |
 | `/announcements` | 公告搜索 | 关键词/代码/日期筛选、分页、原文链接 |
 | `/events` | 市场事件 | 龙虎榜 / 大宗交易 / 股东户数 / 分红 / 解禁 / 质押标签切换 |
+| `/instruments` | 交易品种 | ETF / REITs / 可转债切换查看 |
 | `/alerts` | 行情提醒 | 价格/涨跌幅阈值、暂停启用、触发状态 |
 | `/watchlist` | 自选与问句 | 自选列表、保存问句、重命名、重跑、删除 |
 | `/login` | 登录 | 手机号 + 短信验证码 |
@@ -2219,6 +2241,7 @@ data: {"code":"missing_data","message":"当日快照尚未就绪","trace_id":"..
 | 2026-12-11 | V1.15 | 新增融资融券、北向持股与沪深港通成交 ETL；看板增加资金面，个股页增加两融/北向卡片；快照、选股和对话支持资金面字段 |
 | 2026-12-11 | V1.16 | 新增龙虎榜、大宗交易、股东户数 ETL；新增市场事件页，个股页增加近期事件卡片，选股与对话支持股东户数字段 |
 | 2026-12-11 | V1.17 | 新增分红送转、限售解禁、股权质押 ETL；事件页扩展为六个标签，个股页增加公司行动卡片，快照/选股/对话支持股息率、质押比例和下次解禁占比 |
+| 2026-12-11 | V1.18 | 新增 ETF、公募 REITs、可转债行情与要素 ETL；新增交易品种页和接口；三类品种独立成表，不进入 A 股快照 |
 
 ---
 

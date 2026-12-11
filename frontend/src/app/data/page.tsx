@@ -37,6 +37,9 @@ const TABLE_LABELS: Record<string, string> = {
   dividend_plans: "分红送转",
   unlock_events: "限售解禁",
   pledge_snapshots: "股权质押",
+  etf_snapshots: "ETF 行情",
+  reit_snapshots: "REITs 行情",
+  convertible_bond_snapshots: "可转债",
 };
 
 export default function DataPage() {

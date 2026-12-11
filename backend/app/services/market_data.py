@@ -17,10 +17,12 @@ from app.core.config import settings
 from app.db.models import (
     Announcement,
     BlockTrade,
+    ConvertibleBondSnapshot,
     DailyBasic,
     DailyQuote,
     DividendPlan,
     DragonTigerDetail,
+    EtfSnapshot,
     FinancialReport,
     IndexQuote,
     IntradaySnapshot,
@@ -29,6 +31,7 @@ from app.db.models import (
     NorthboundFlow,
     NorthboundHolding,
     PledgeSnapshot,
+    ReitSnapshot,
     Security,
     ShareholderCount,
     StockDailySnapshot,
@@ -77,6 +80,9 @@ async def get_data_status(db: AsyncSession) -> dict[str, Any]:
         "dividend_plans": DividendPlan,
         "unlock_events": UnlockEvent,
         "pledge_snapshots": PledgeSnapshot,
+        "etf_snapshots": EtfSnapshot,
+        "reit_snapshots": ReitSnapshot,
+        "convertible_bond_snapshots": ConvertibleBondSnapshot,
     }
     counts: dict[str, int] = {}
     for name, model in tables.items():
@@ -686,6 +692,135 @@ async def get_pledges_from_db(
                 "repurchase_balance": _float(row.repurchase_balance),
                 "pledge_deal_num": row.pledge_deal_num,
                 "industry": row.industry,
+            }
+            for row in rows
+        ],
+    }
+
+
+async def get_etfs_from_db(
+    db: AsyncSession, limit: int = 50, fund_type: str | None = None
+) -> dict[str, Any] | None:
+    conditions = []
+    if fund_type:
+        conditions.append(EtfSnapshot.fund_type == fund_type)
+    rows = (
+        await db.scalars(
+            select(EtfSnapshot)
+            .where(*conditions)
+            .order_by(EtfSnapshot.amount.desc())
+            .limit(limit)
+        )
+    ).all()
+    if not rows:
+        return None
+    totals = (
+        await db.execute(
+            select(
+                func.count(EtfSnapshot.symbol),
+                func.sum(EtfSnapshot.amount),
+                func.sum(EtfSnapshot.total_mv),
+            ).where(*conditions)
+        )
+    ).one()
+    return {
+        "count": int(totals[0] or 0),
+        "total_amount": _float(totals[1]),
+        "total_mv": _float(totals[2]),
+        "rows": [
+            {
+                "symbol": row.symbol,
+                "name": row.name,
+                "price": _float(row.price),
+                "pct_chg": _float(row.pct_chg),
+                "volume": row.volume,
+                "amount": _float(row.amount),
+                "turnover_rate": _float(row.turnover_rate),
+                "total_mv": _float(row.total_mv),
+                "fund_type": row.fund_type,
+                "trade_date": row.trade_date.isoformat(),
+            }
+            for row in rows
+        ],
+    }
+
+
+async def get_reits_from_db(
+    db: AsyncSession, limit: int = 50
+) -> dict[str, Any] | None:
+    total = int(
+        await db.scalar(select(func.count()).select_from(ReitSnapshot))
+        or 0
+    )
+    rows = (
+        await db.scalars(
+            select(ReitSnapshot)
+            .order_by(ReitSnapshot.amount.desc())
+            .limit(limit)
+        )
+    ).all()
+    if not rows:
+        return None
+    return {
+        "count": total,
+        "rows": [
+            {
+                "symbol": row.symbol,
+                "name": row.name,
+                "price": _float(row.price),
+                "pct_chg": _float(row.pct_chg),
+                "volume": row.volume,
+                "amount": _float(row.amount),
+                "fund_scale": _float(row.fund_scale),
+                "asset_type": row.asset_type,
+                "exchange": row.exchange,
+                "trade_date": row.trade_date.isoformat(),
+            }
+            for row in rows
+        ],
+    }
+
+
+async def get_convertible_bonds_from_db(
+    db: AsyncSession, limit: int = 50
+) -> dict[str, Any] | None:
+    total = int(
+        await db.scalar(
+            select(func.count()).select_from(ConvertibleBondSnapshot)
+        )
+        or 0
+    )
+    rows = (
+        await db.scalars(
+            select(ConvertibleBondSnapshot)
+            .order_by(ConvertibleBondSnapshot.amount.desc())
+            .limit(limit)
+        )
+    ).all()
+    if not rows:
+        return None
+    return {
+        "count": total,
+        "rows": [
+            {
+                "symbol": row.symbol,
+                "name": row.name,
+                "price": _float(row.price),
+                "pct_chg": _float(row.pct_chg),
+                "volume": row.volume,
+                "amount": _float(row.amount),
+                "conversion_price": _float(row.conversion_price),
+                "conversion_premium_ratio": _float(
+                    row.conversion_premium_ratio
+                ),
+                "underlying_symbol": row.underlying_symbol,
+                "underlying_name": row.underlying_name,
+                "rating": row.rating,
+                "issue_scale": _float(row.issue_scale),
+                "expire_date": row.expire_date.isoformat()
+                if row.expire_date
+                else None,
+                "trade_date": row.trade_date.isoformat(),
             }
             for row in rows
         ],

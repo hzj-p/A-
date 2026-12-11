@@ -450,6 +450,60 @@ export interface PledgesResponse {
   }>;
 }
 
+export interface EtfsResponse {
+  count: number;
+  total_amount: number | null;
+  total_mv: number | null;
+  rows: Array<{
+    symbol: string;
+    name: string;
+    price: number | null;
+    pct_chg: number | null;
+    volume: number | null;
+    amount: number | null;
+    turnover_rate: number | null;
+    total_mv: number | null;
+    fund_type: string | null;
+    trade_date: string;
+  }>;
+}
+
+export interface ReitsResponse {
+  count: number;
+  rows: Array<{
+    symbol: string;
+    name: string;
+    price: number | null;
+    pct_chg: number | null;
+    volume: number | null;
+    amount: number | null;
+    fund_scale: number | null;
+    asset_type: string | null;
+    exchange: string | null;
+    trade_date: string;
+  }>;
+}
+
+export interface ConvertibleBondsResponse {
+  count: number;
+  rows: Array<{
+    symbol: string;
+    name: string;
+    price: number | null;
+    pct_chg: number | null;
+    volume: number | null;
+    amount: number | null;
+    conversion_price: number | null;
+    conversion_premium_ratio: number | null;
+    underlying_symbol: string | null;
+    underlying_name: string | null;
+    rating: string | null;
+    issue_scale: number | null;
+    expire_date: string | null;
+    trade_date: string;
+  }>;
+}
+
 export interface ScreenerField {
   field: string;
   label: string;

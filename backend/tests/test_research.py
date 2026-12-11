@@ -5,12 +5,15 @@ from sqlalchemy import delete
 
 from app.db.models import (
     BlockTrade,
+    ConvertibleBondSnapshot,
     DividendPlan,
     DragonTigerDetail,
+    EtfSnapshot,
     MarginDetail,
     NorthboundFlow,
     NorthboundHolding,
     PledgeSnapshot,
+    ReitSnapshot,
     Security,
     ShareholderCount,
     StockDailySnapshot,
@@ -173,6 +176,55 @@ async def _seed() -> None:
             )
         )
         db.add(
+            EtfSnapshot(
+                symbol="999301.SH",
+                trade_date=CAPITAL_DAY,
+                name="测试ETF",
+                price=Decimal("1.234"),
+                pct_chg=Decimal("1.20"),
+                volume=1000000,
+                amount=Decimal(1234000),
+                turnover_rate=Decimal("2.00"),
+                total_mv=Decimal(100000000),
+                fund_type="股票型",
+                source="test",
+            )
+        )
+        db.add(
+            ReitSnapshot(
+                symbol="999302.SH",
+                trade_date=CAPITAL_DAY,
+                name="测试REIT",
+                price=Decimal("5.00"),
+                pct_chg=Decimal("-0.50"),
+                volume=200000,
+                amount=Decimal(1000000),
+                fund_scale=Decimal(2000000000),
+                asset_type="产业园",
+                exchange="SH",
+                source="test",
+            )
+        )
+        db.add(
+            ConvertibleBondSnapshot(
+                symbol="999303.SH",
+                trade_date=CAPITAL_DAY,
+                name="测试转债",
+                price=Decimal("120.00"),
+                pct_chg=Decimal("0.80"),
+                volume=300000,
+                amount=Decimal(3600000),
+                conversion_price=Decimal("10.00"),
+                conversion_premium_ratio=Decimal("12.50"),
+                underlying_symbol=SYMBOLS[0],
+                underlying_name="测试证券1",
+                rating="AA",
+                issue_scale=Decimal(500000000),
+                expire_date=date(2030, 1, 1),
+                source="test",
+            )
+        )
+        db.add(
             ShareholderCount(
                 symbol=SYMBOLS[0],
                 end_date=CAPITAL_DAY,
@@ -252,6 +304,17 @@ async def _cleanup() -> None:
                 PledgeSnapshot.symbol.in_(SYMBOLS)
             )
         )
+        await db.execute(
+            delete(EtfSnapshot).where(EtfSnapshot.symbol == "999301.SH")
+        )
+        await db.execute(
+            delete(ReitSnapshot).where(ReitSnapshot.symbol == "999302.SH")
+        )
+        await db.execute(
+            delete(ConvertibleBondSnapshot).where(
+                ConvertibleBondSnapshot.symbol == "999303.SH"
+            )
+        )
         await db.commit()
 
 
@@ -311,5 +374,16 @@ async def test_industry_overview_and_stock_profile(client):
         pledges = await client.get("/api/market/pledges")
         assert pledges.status_code == 200
         assert pledges.json()["rows"][0]["pledge_ratio"] == 12.5
+
+        etfs = await client.get("/api/market/etfs?limit=5")
+        assert etfs.status_code == 200
+        assert etfs.json()["count"] >= 1
+        assert etfs.json()["rows"][0]["symbol"] == "999301.SH"
+        reits = await client.get("/api/market/reits?limit=5")
+        assert reits.status_code == 200
+        assert reits.json()["rows"][0]["asset_type"] == "产业园"
+        bonds = await client.get("/api/market/convertible-bonds?limit=5")
+        assert bonds.status_code == 200
+        assert bonds.json()["rows"][0]["underlying_symbol"] == "999101.SH"
     finally:
         await _cleanup()

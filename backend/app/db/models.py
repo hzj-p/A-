@@ -795,6 +795,95 @@ class PledgeSnapshot(Base):
     )
 
 
+class EtfSnapshot(Base):
+    """ETF 最新行情快照。"""
+
+    __tablename__ = "etf_snapshots"
+
+    symbol: Mapped[str] = mapped_column(String(16), primary_key=True)
+    trade_date: Mapped[date] = mapped_column(Date, index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    price: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    pct_chg: Mapped[Decimal | None] = mapped_column(Numeric(10, 4), nullable=True)
+    volume: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    amount: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)
+    turnover_rate: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    total_mv: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    fund_type: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    source: Mapped[str] = mapped_column(
+        String(16), default="sina", nullable=False
+    )
+    fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class ReitSnapshot(Base):
+    """公募 REITs 最新行情快照。"""
+
+    __tablename__ = "reit_snapshots"
+
+    symbol: Mapped[str] = mapped_column(String(16), primary_key=True)
+    trade_date: Mapped[date] = mapped_column(Date, index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    price: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    pct_chg: Mapped[Decimal | None] = mapped_column(Numeric(10, 4), nullable=True)
+    volume: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    amount: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)
+    fund_scale: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    asset_type: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    exchange: Mapped[str | None] = mapped_column(String(4), nullable=True)
+    source: Mapped[str] = mapped_column(
+        String(16), default="sina", nullable=False
+    )
+    fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class ConvertibleBondSnapshot(Base):
+    """可转债最新行情与发行要素。"""
+
+    __tablename__ = "convertible_bond_snapshots"
+
+    symbol: Mapped[str] = mapped_column(String(16), primary_key=True)
+    trade_date: Mapped[date] = mapped_column(Date, index=True, nullable=False)
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    price: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    pct_chg: Mapped[Decimal | None] = mapped_column(Numeric(10, 4), nullable=True)
+    volume: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    amount: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)
+    conversion_price: Mapped[Decimal | None] = mapped_column(
+        Numeric(18, 4), nullable=True
+    )
+    conversion_premium_ratio: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    underlying_symbol: Mapped[str | None] = mapped_column(
+        String(16), nullable=True
+    )
+    underlying_name: Mapped[str | None] = mapped_column(
+        String(64), nullable=True
+    )
+    rating: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    issue_scale: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    expire_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    source: Mapped[str] = mapped_column(
+        String(16), default="eastmoney", nullable=False
+    )
+    fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
 class DataSyncBatch(Base):
     __tablename__ = "data_sync_batches"
 

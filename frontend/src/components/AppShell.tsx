@@ -3,6 +3,7 @@
 import {
   ArrowLeftRight,
   Bell,
+  Boxes,
   Database,
   FileText,
   Flame,
@@ -26,6 +27,7 @@ const NAV = [
   { href: "/screener", label: "选股", icon: SlidersHorizontal },
   { href: "/market", label: "市场", icon: LineChart },
   { href: "/sectors", label: "板块", icon: Layers },
+  { href: "/instruments", label: "品种", icon: Boxes },
   { href: "/compare", label: "对比", icon: ArrowLeftRight },
   { href: "/announcements", label: "公告", icon: FileText },
   { href: "/events", label: "事件", icon: Flame },

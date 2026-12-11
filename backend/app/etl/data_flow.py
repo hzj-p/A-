@@ -27,6 +27,7 @@ from app.etl.corporate import sync_corporate
 from app.etl.events import sync_events
 from app.etl.financials import sync_financials
 from app.etl.industry import sync_industry_profile
+from app.etl.instruments import sync_instruments
 from app.etl.minute_poll import is_trading_day, is_trading_time, now_china
 from app.etl.sina import sync_realtime_quotes, sync_sina
 from app.etl.snapshot import (
@@ -143,6 +144,9 @@ async def main(args: argparse.Namespace) -> None:
     corporate_clock = datetime.strptime(
         args.corporate_time, "%H:%M"
     ).time()
+    instruments_clock = datetime.strptime(
+        args.instruments_time, "%H:%M"
+    ).time()
     last_spot_at: datetime | None = None
     last_snapshot_date: date | None = None
     last_eod_date: date | None = None
@@ -152,6 +156,7 @@ async def main(args: argparse.Namespace) -> None:
     last_capital_date: date | None = None
     last_events_date: date | None = None
     last_corporate_date: date | None = None
+    last_instruments_date: date | None = None
     lock_conn = None
 
     if settings.database_url.startswith("postgresql"):
@@ -261,6 +266,21 @@ async def main(args: argparse.Namespace) -> None:
                         last_corporate_date = current.date()
 
                 if (
+                    args.instruments
+                    and trading_day
+                    and current.time() >= instruments_clock
+                    and last_instruments_date != current.date()
+                ):
+                    ok = await run_job(
+                        "ETF/REITs/可转债同步",
+                        sync_instruments(db),
+                        db=db,
+                        timeout=900,
+                    )
+                    if ok:
+                        last_instruments_date = current.date()
+
+                if (
                     last_announcement_at is None
                     or (current - last_announcement_at).total_seconds()
                     >= args.announcement_interval * 60
@@ -333,6 +353,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--capital-time", default="19:00")
     parser.add_argument("--events-time", default="19:30")
     parser.add_argument("--corporate-time", default="19:40")
+    parser.add_argument("--instruments-time", default="19:50")
     parser.add_argument("--announcement-interval", type=int, default=360)
     parser.add_argument("--announcement-days", type=int, default=2)
     parser.add_argument("--announcement-max-pages", type=int, default=20)
@@ -342,12 +363,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--no-capital", dest="capital", action="store_false")
     parser.add_argument("--no-events", dest="events", action="store_false")
     parser.add_argument("--no-corporate", dest="corporate", action="store_false")
+    parser.add_argument(
+        "--no-instruments", dest="instruments", action="store_false"
+    )
     parser.set_defaults(
         financials=True,
         industry=True,
         capital=True,
         events=True,
         corporate=True,
+        instruments=True,
     )
     parser.add_argument("--log-file", default="data_flow.log")
     parser.add_argument("--once", action="store_true")
