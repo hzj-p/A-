@@ -65,6 +65,14 @@ def _dedupe_rows(
     return list(unique.values())
 
 
+def _quote_time(day: date, clock: str | None) -> datetime:
+    try:
+        parsed = datetime.strptime(str(clock), "%H:%M:%S").time()
+        return datetime.combine(day, parsed, tzinfo=CHINA_TZ)
+    except (TypeError, ValueError):
+        return datetime.now(CHINA_TZ)
+
+
 def _to_symbol(sina_symbol: str) -> tuple[str, str, str] | None:
     text = str(sina_symbol).lower()
     if len(text) < 8:
@@ -398,7 +406,9 @@ async def sync_sina(
                         {
                             "trade_date": latest_date,
                             "symbol": symbol,
-                            "price_time": datetime.now(CHINA_TZ),
+                            "price_time": _quote_time(
+                                latest_date, item.get("ticktime")
+                            ),
                             "latest_price": trade,
                             "pre_close": _dec(item.get("settlement")),
                             "pct_chg": _dec(item.get("changepercent")),
@@ -492,6 +502,7 @@ def _parse_bulk_line(line: str) -> dict[str, Any] | None:
         "symbol": symbol,
         "name": parts[0].strip(),
         "trade_date": trade_date,
+        "price_time": _quote_time(trade_date, parts[31]),
         "open": _dec(parts[1]),
         "high": _dec(parts[4]),
         "low": _dec(parts[5]),
@@ -569,7 +580,7 @@ async def sync_realtime_quotes(
             {
                 "trade_date": trade_date,
                 "symbol": item["symbol"],
-                "price_time": datetime.now(CHINA_TZ),
+                "price_time": item["price_time"],
                 "latest_price": item["close"],
                 "pre_close": item["pre_close"],
                 "pct_chg": item["pct_chg"],

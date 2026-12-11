@@ -372,6 +372,85 @@ export default function StockDetailClient() {
               })}
             </section>
 
+            <section className="rounded-3xl border border-slate-200/80 bg-white/90 p-5 shadow-sm backdrop-blur">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+                  <Wallet size={16} className="text-amber-600" />
+                  资金面
+                </h2>
+                <span className="text-xs text-slate-400">
+                  融资 {stock.margin?.trade_date ?? "—"} · 北向{" "}
+                  {stock.northbound?.trade_date ?? "—"}
+                </span>
+              </div>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                {[
+                  {
+                    label: "融资余额",
+                    value: stock.margin?.financing_balance,
+                    money: true,
+                  },
+                  {
+                    label: "融资净买入",
+                    value: stock.margin?.financing_net_buy,
+                    money: true,
+                    signed: true,
+                  },
+                  {
+                    label: "融券余额",
+                    value: stock.margin?.securities_balance,
+                    money: true,
+                  },
+                  {
+                    label: "北向持股市值",
+                    value: stock.northbound?.hold_market_cap,
+                    money: true,
+                  },
+                  {
+                    label: "北向持股比例",
+                    value: stock.northbound?.hold_shares_ratio,
+                    unit: "%",
+                  },
+                  {
+                    label: "融资余额占流通市值",
+                    value: stock.margin?.financing_balance_ratio,
+                    unit: "%",
+                  },
+                ].map(
+                  (item: {
+                    label: string;
+                    value: number | null | undefined;
+                    money?: boolean;
+                    signed?: boolean;
+                    unit?: string;
+                  }) => (
+                  <div
+                    key={item.label}
+                    className="rounded-2xl border border-slate-100 bg-slate-50/70 px-4 py-3"
+                  >
+                    <div className="text-xs text-slate-400">{item.label}</div>
+                    <div
+                      className={`mt-1 text-lg font-semibold tabular-nums ${
+                        item.signed
+                          ? pctColor(item.value)
+                          : "text-slate-900"
+                      }`}
+                    >
+                      {item.value == null
+                        ? "—"
+                        : item.money
+                          ? `${item.signed && item.value > 0 ? "+" : ""}${formatMoney(item.value)}`
+                          : `${item.value.toFixed(2)}${item.unit ?? ""}`}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              <p className="mt-3 text-[11px] leading-5 text-slate-400">
+                融资融券为交易所每日收盘后披露；北向每日净买入自 2024 年起不再公开，
+                页面展示北向持股与成交活跃度，不臆造净流入。
+              </p>
+            </section>
+
             {stock.industry_peers.length > 0 ? (
               <section className="rounded-3xl border border-slate-200/80 bg-white/90 p-5 shadow-sm backdrop-blur">
                 <div className="flex items-center justify-between">

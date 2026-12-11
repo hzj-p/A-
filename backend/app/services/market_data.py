@@ -21,7 +21,10 @@ from app.db.models import (
     FinancialReport,
     IndexQuote,
     IntradaySnapshot,
+    MarginDetail,
     MinuteQuote,
+    NorthboundFlow,
+    NorthboundHolding,
     Security,
     StockDailySnapshot,
 )
@@ -59,6 +62,9 @@ async def get_data_status(db: AsyncSession) -> dict[str, Any]:
         "minute_quotes": MinuteQuote,
         "intraday_snapshot": IntradaySnapshot,
         "stock_daily_snapshot": StockDailySnapshot,
+        "margin_details": MarginDetail,
+        "northbound_flows": NorthboundFlow,
+        "northbound_holdings": NorthboundHolding,
     }
     counts: dict[str, int] = {}
     for name, model in tables.items():
@@ -323,6 +329,130 @@ async def get_industry_overview_from_db(
     }
 
 
+async def get_capital_overview_from_db(
+    db: AsyncSession,
+) -> dict[str, Any] | None:
+    flow_date = await db.scalar(select(func.max(NorthboundFlow.trade_date)))
+    margin_date = await db.scalar(select(func.max(MarginDetail.trade_date)))
+    if flow_date is None and margin_date is None:
+        return None
+
+    northbound = None
+    flows: list[dict[str, Any]] = []
+    if flow_date is not None:
+        latest_flows = (
+            await db.scalars(
+                select(NorthboundFlow).where(
+                    NorthboundFlow.trade_date == flow_date
+                )
+            )
+        ).all()
+        by_type = {item.mutual_type: item for item in latest_flows}
+        northbound = {
+            "date": flow_date.isoformat(),
+            "turnover": _float(
+                by_type["005"].turnover_amount if "005" in by_type else None
+            ),
+            "sh_turnover": _float(
+                by_type["001"].turnover_amount if "001" in by_type else None
+            ),
+            "sz_turnover": _float(
+                by_type["003"].turnover_amount if "003" in by_type else None
+            ),
+            "southbound_net": _float(
+                by_type["006"].net_buy_amount if "006" in by_type else None
+            ),
+            "net_disclosed": False,
+        }
+
+        recent_dates = (
+            await db.scalars(
+                select(NorthboundFlow.trade_date)
+                .distinct()
+                .order_by(NorthboundFlow.trade_date.desc())
+                .limit(30)
+            )
+        ).all()
+        if recent_dates:
+            history_rows = (
+                await db.scalars(
+                    select(NorthboundFlow)
+                    .where(
+                        NorthboundFlow.trade_date.in_(recent_dates),
+                        NorthboundFlow.mutual_type.in_(["005", "006"]),
+                    )
+                    .order_by(NorthboundFlow.trade_date.asc())
+                )
+            ).all()
+            history_by_date: dict[date, dict[str, Any]] = {}
+            for item in history_rows:
+                entry = history_by_date.setdefault(
+                    item.trade_date,
+                    {
+                        "trade_date": item.trade_date.isoformat(),
+                        "northbound_turnover": None,
+                        "southbound_net": None,
+                    },
+                )
+                if item.mutual_type == "005":
+                    entry["northbound_turnover"] = _float(
+                        item.turnover_amount
+                    )
+                elif item.mutual_type == "006":
+                    entry["southbound_net"] = _float(item.net_buy_amount)
+            flows = list(history_by_date.values())
+
+    margin = None
+    top_margin: list[dict[str, Any]] = []
+    if margin_date is not None:
+        summary = (
+            await db.execute(
+                select(
+                    func.count(MarginDetail.symbol),
+                    func.sum(MarginDetail.financing_balance),
+                    func.sum(MarginDetail.securities_balance),
+                    func.sum(MarginDetail.total_balance),
+                    func.sum(MarginDetail.financing_net_buy),
+                ).where(MarginDetail.trade_date == margin_date)
+            )
+        ).one()
+        margin = {
+            "date": margin_date.isoformat(),
+            "count": int(summary[0] or 0),
+            "financing_balance": _float(summary[1]),
+            "securities_balance": _float(summary[2]),
+            "total_balance": _float(summary[3]),
+            "financing_net_buy": _float(summary[4]),
+        }
+        top_rows = (
+            await db.scalars(
+                select(MarginDetail)
+                .join(Security, Security.symbol == MarginDetail.symbol)
+                .where(MarginDetail.trade_date == margin_date)
+                .order_by(MarginDetail.financing_net_buy.desc())
+                .limit(10)
+            )
+        ).all()
+        top_margin = [
+            {
+                "symbol": row.symbol,
+                "name": row.name,
+                "financing_balance": _float(row.financing_balance),
+                "financing_net_buy": _float(row.financing_net_buy),
+                "pct_chg": _float(row.pct_chg),
+            }
+            for row in top_rows
+        ]
+
+    return {
+        "trade_date": (flow_date or margin_date).isoformat(),
+        "northbound": northbound,
+        "margin": margin,
+        "top_margin_net_buy": top_margin,
+        "history": flows,
+    }
+
+
 async def get_market_overview_from_db(
     db: AsyncSession,
 ) -> dict[str, Any] | None:
@@ -469,6 +599,12 @@ async def get_rankings_from_db(
                 "high_120d": _float(item.high_120d),
                 "low_120d": _float(item.low_120d),
                 "avg_amount_20d": _float(item.avg_amount_20d),
+                "margin_balance": _float(item.margin_balance),
+                "margin_net_buy": _float(item.margin_net_buy),
+                "northbound_hold_market_cap": _float(
+                    item.northbound_hold_market_cap
+                ),
+                "northbound_hold_ratio": _float(item.northbound_hold_ratio),
                 "price_time": price_time,
                 "quote_level": quote_level,
                 "source": source,
@@ -561,6 +697,18 @@ async def get_stock_from_db(
         "high_120d": _float(item.high_120d),
         "low_120d": _float(item.low_120d),
         "avg_amount_20d": _float(item.avg_amount_20d),
+        "margin_balance": _float(item.margin_balance),
+        "margin_net_buy": _float(item.margin_net_buy),
+        "margin_date": item.margin_date.isoformat()
+        if item.margin_date
+        else None,
+        "northbound_hold_market_cap": _float(
+            item.northbound_hold_market_cap
+        ),
+        "northbound_hold_ratio": _float(item.northbound_hold_ratio),
+        "northbound_date": item.northbound_date.isoformat()
+        if item.northbound_date
+        else None,
         "price_time": price_time,
         "quote_level": intraday.quote_level if intraday else "eod",
         "source": intraday.source if intraday else item.source,
@@ -615,11 +763,59 @@ async def get_stock_profile_from_db(
                 for row in rows
             ]
 
+    margin = await db.scalar(
+        select(MarginDetail)
+        .where(MarginDetail.symbol == stock["symbol"])
+        .order_by(MarginDetail.trade_date.desc())
+        .limit(1)
+    )
+    northbound = await db.scalar(
+        select(NorthboundHolding)
+        .where(NorthboundHolding.symbol == stock["symbol"])
+        .order_by(NorthboundHolding.trade_date.desc())
+        .limit(1)
+    )
+
     return {
         **stock,
         "financials": financials or stock["financials"],
         "announcements": announcements,
         "industry_peers": peers,
+        "margin": {
+            "trade_date": margin.trade_date.isoformat() if margin else None,
+            "financing_balance": _float(margin.financing_balance)
+            if margin
+            else None,
+            "securities_balance": _float(margin.securities_balance)
+            if margin
+            else None,
+            "total_balance": _float(margin.total_balance) if margin else None,
+            "financing_buy": _float(margin.financing_buy) if margin else None,
+            "financing_repay": _float(margin.financing_repay)
+            if margin
+            else None,
+            "financing_net_buy": _float(margin.financing_net_buy)
+            if margin
+            else None,
+            "financing_balance_ratio": _float(margin.financing_balance_ratio)
+            if margin
+            else None,
+        },
+        "northbound": {
+            "trade_date": northbound.trade_date.isoformat()
+            if northbound
+            else None,
+            "hold_shares": northbound.hold_shares if northbound else None,
+            "hold_market_cap": _float(northbound.hold_market_cap)
+            if northbound
+            else None,
+            "hold_shares_ratio": _float(northbound.hold_shares_ratio)
+            if northbound
+            else None,
+            "free_shares_ratio": _float(northbound.free_shares_ratio)
+            if northbound
+            else None,
+        },
     }
 
 

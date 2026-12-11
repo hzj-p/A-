@@ -4,6 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_db
 from app.core.config import settings
 from app.services.market_data import (
+    get_capital_overview_from_db,
     get_data_status,
     get_industry_overview_from_db,
     get_market_overview_from_db,
@@ -41,6 +42,17 @@ async def industries(db: AsyncSession = Depends(get_db)) -> dict:
         raise HTTPException(
             status_code=409,
             detail={"code": "missing_data", "message": "数据库暂无可用快照"},
+        )
+    return payload
+
+
+@router.get("/capital")
+async def capital(db: AsyncSession = Depends(get_db)) -> dict:
+    payload = await get_capital_overview_from_db(db)
+    if payload is None:
+        raise HTTPException(
+            status_code=409,
+            detail={"code": "missing_data", "message": "资金面数据尚未同步"},
         )
     return payload
 

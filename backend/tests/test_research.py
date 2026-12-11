@@ -3,10 +3,17 @@ from decimal import Decimal
 
 from sqlalchemy import delete
 
-from app.db.models import Security, StockDailySnapshot
+from app.db.models import (
+    MarginDetail,
+    NorthboundFlow,
+    NorthboundHolding,
+    Security,
+    StockDailySnapshot,
+)
 from app.db.session import SessionLocal
 
 DAY = date(2099, 2, 2)
+CAPITAL_DAY = date(2099, 2, 1)
 SYMBOLS = ("999101.SH", "999102.SH")
 INDUSTRY = "测试行业"
 
@@ -60,6 +67,49 @@ async def _seed() -> None:
                     source="test",
                 )
             )
+        db.add(
+            MarginDetail(
+                symbol=SYMBOLS[0],
+                trade_date=CAPITAL_DAY,
+                market_name="融资融券_沪市",
+                name="测试证券1",
+                financing_balance=Decimal(5000000),
+                securities_balance=Decimal(200000),
+                total_balance=Decimal(5200000),
+                financing_net_buy=Decimal(300000),
+                source="test",
+            )
+        )
+        db.add(
+            NorthboundHolding(
+                symbol=SYMBOLS[0],
+                trade_date=CAPITAL_DAY,
+                name="测试证券1",
+                hold_shares=100000,
+                hold_market_cap=Decimal(2000000),
+                hold_shares_ratio=Decimal("3.50"),
+                free_shares_ratio=Decimal("3.60"),
+                source="test",
+            )
+        )
+        db.add_all(
+            [
+                NorthboundFlow(
+                    trade_date=CAPITAL_DAY,
+                    mutual_type="005",
+                    name="北向合计",
+                    turnover_amount=Decimal(300000000000),
+                    source="test",
+                ),
+                NorthboundFlow(
+                    trade_date=CAPITAL_DAY,
+                    mutual_type="006",
+                    name="南向合计",
+                    net_buy_amount=Decimal(8000000000),
+                    source="test",
+                ),
+            ]
+        )
         await db.commit()
 
 
@@ -71,6 +121,19 @@ async def _cleanup() -> None:
             )
         )
         await db.execute(delete(Security).where(Security.symbol.in_(SYMBOLS)))
+        await db.execute(
+            delete(MarginDetail).where(MarginDetail.trade_date == CAPITAL_DAY)
+        )
+        await db.execute(
+            delete(NorthboundHolding).where(
+                NorthboundHolding.trade_date == CAPITAL_DAY
+            )
+        )
+        await db.execute(
+            delete(NorthboundFlow).where(
+                NorthboundFlow.trade_date == CAPITAL_DAY
+            )
+        )
         await db.commit()
 
 
@@ -95,5 +158,16 @@ async def test_industry_overview_and_stock_profile(client):
         assert len(body["industry_peers"]) == 1
         assert body["industry_peers"][0]["symbol"] == "999102.SH"
         assert body["financials"]["roe"] == 12.0
+        assert body["margin"]["financing_balance"] == 5000000.0
+        assert body["northbound"]["hold_shares_ratio"] == 3.5
+
+        capital = await client.get("/api/market/capital")
+        assert capital.status_code == 200
+        capital_body = capital.json()
+        assert capital_body["northbound"]["turnover"] == 300000000000.0
+        assert capital_body["margin"]["financing_balance"] == 5000000.0
+        assert (
+            capital_body["top_margin_net_buy"][0]["symbol"] == "999101.SH"
+        )
     finally:
         await _cleanup()

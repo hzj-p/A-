@@ -411,6 +411,20 @@ class StockDailySnapshot(Base):
     avg_amount_20d: Mapped[Decimal | None] = mapped_column(
         Numeric(20, 2), nullable=True
     )
+    margin_balance: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    margin_net_buy: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    margin_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    northbound_hold_market_cap: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    northbound_hold_ratio: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    northbound_date: Mapped[date | None] = mapped_column(Date, nullable=True)
     amount: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)
     total_mv: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)
     circ_mv: Mapped[Decimal | None] = mapped_column(Numeric(20, 2), nullable=True)
@@ -450,6 +464,118 @@ class IntradaySnapshot(Base):
         String(16), default="minute", nullable=False
     )
     source: Mapped[str] = mapped_column(String(16), default="tushare", nullable=False)
+    fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class MarginDetail(Base):
+    """融资融券个股明细：交易所每日收盘后披露。"""
+
+    __tablename__ = "margin_details"
+
+    symbol: Mapped[str] = mapped_column(String(16), primary_key=True)
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True, index=True)
+    market_name: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    financing_balance: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    securities_balance: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    total_balance: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    financing_buy: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    financing_repay: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    financing_net_buy: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    securities_balance_volume: Mapped[int | None] = mapped_column(
+        BigInteger, nullable=True
+    )
+    securities_sell_volume: Mapped[int | None] = mapped_column(
+        BigInteger, nullable=True
+    )
+    securities_repay_volume: Mapped[int | None] = mapped_column(
+        BigInteger, nullable=True
+    )
+    securities_net_sell: Mapped[int | None] = mapped_column(
+        BigInteger, nullable=True
+    )
+    financing_balance_ratio: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    close: Mapped[Decimal | None] = mapped_column(Numeric(18, 4), nullable=True)
+    pct_chg: Mapped[Decimal | None] = mapped_column(Numeric(10, 4), nullable=True)
+    source: Mapped[str] = mapped_column(
+        String(16), default="eastmoney", nullable=False
+    )
+    fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class NorthboundFlow(Base):
+    """沪深港通每日成交与资金流；北向净买入 2024 年后未披露，字段可空。"""
+
+    __tablename__ = "northbound_flows"
+
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True, index=True)
+    mutual_type: Mapped[str] = mapped_column(String(8), primary_key=True)
+    name: Mapped[str] = mapped_column(String(32), nullable=False)
+    net_buy_amount: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    buy_amount: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    sell_amount: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    turnover_amount: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    index_close: Mapped[Decimal | None] = mapped_column(
+        Numeric(18, 4), nullable=True
+    )
+    index_change_rate: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    source: Mapped[str] = mapped_column(
+        String(16), default="eastmoney", nullable=False
+    )
+    fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
+class NorthboundHolding(Base):
+    """北向持股：按披露日保存每股持股数量、市值和占比。"""
+
+    __tablename__ = "northbound_holdings"
+
+    symbol: Mapped[str] = mapped_column(String(16), primary_key=True)
+    trade_date: Mapped[date] = mapped_column(Date, primary_key=True, index=True)
+    name: Mapped[str] = mapped_column(String(64), nullable=False)
+    hold_shares: Mapped[int | None] = mapped_column(BigInteger, nullable=True)
+    hold_market_cap: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    hold_shares_ratio: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    free_shares_ratio: Mapped[Decimal | None] = mapped_column(
+        Numeric(10, 4), nullable=True
+    )
+    source: Mapped[str] = mapped_column(
+        String(16), default="eastmoney", nullable=False
+    )
     fetched_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utcnow, nullable=False
     )

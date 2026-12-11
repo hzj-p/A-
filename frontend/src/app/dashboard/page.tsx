@@ -15,6 +15,7 @@ import StockTable from "@/components/StockTable";
 import { apiGet, ApiError } from "@/lib/api";
 import { formatMoney, formatPct, formatTime, pctColor } from "@/lib/format";
 import type {
+  CapitalOverview,
   IndustryResponse,
   MarketOverview,
   RankingResponse,
@@ -40,6 +41,7 @@ export default function DashboardPage() {
   const [overview, setOverview] = useState<MarketOverview | null>(null);
   const [ranking, setRanking] = useState<RankingResponse | null>(null);
   const [industries, setIndustries] = useState<IndustryResponse | null>(null);
+  const [capital, setCapital] = useState<CapitalOverview | null>(null);
   const [announcements, setAnnouncements] = useState<DashboardAnnouncement[]>(
     [],
   );
@@ -67,6 +69,14 @@ export default function DashboardPage() {
         if (active) {
           setError(err instanceof Error ? err.message : "看板数据加载失败");
         }
+      });
+
+    apiGet<CapitalOverview>("/api/market/capital")
+      .then((data) => {
+        if (active) setCapital(data);
+      })
+      .catch(() => {
+        if (active) setCapital(null);
       });
 
     apiGet<{ items: Array<{ items: WatchItem[] }> }>("/api/watchlists")
@@ -168,6 +178,61 @@ export default function DashboardPage() {
                 className="bg-gradient-to-r from-emerald-400 to-green-500"
                 style={{ width: `${down}%` }}
               />
+            </div>
+          </section>
+        ) : null}
+
+        {capital ? (
+          <section className="rounded-2xl border border-slate-200/80 bg-white/90 p-5 shadow-sm backdrop-blur">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-sm font-semibold text-slate-900">资金面</h2>
+              <span className="text-[11px] text-slate-400">
+                北向每日净买入自 2024 年起不再披露，展示成交额与两融数据
+              </span>
+            </div>
+            <div className="mt-3 grid gap-3 sm:grid-cols-3">
+              <div className="rounded-xl bg-slate-50/70 px-4 py-3">
+                <div className="text-xs text-slate-400">北向成交额</div>
+                <div className="mt-1 text-xl font-semibold tabular-nums text-slate-900">
+                  {capital.northbound
+                    ? formatMoney(capital.northbound.turnover)
+                    : "—"}
+                </div>
+                <div className="mt-1 text-[10px] text-slate-400">
+                  沪股通 {formatMoney(capital.northbound?.sh_turnover)} · 深股通{" "}
+                  {formatMoney(capital.northbound?.sz_turnover)}
+                </div>
+              </div>
+              <div className="rounded-xl bg-slate-50/70 px-4 py-3">
+                <div className="text-xs text-slate-400">融资余额</div>
+                <div className="mt-1 text-xl font-semibold tabular-nums text-slate-900">
+                  {formatMoney(capital.margin?.financing_balance)}
+                </div>
+                <div className="mt-1 flex items-center gap-2 text-[10px] text-slate-400">
+                  <span>净买入</span>
+                  <span
+                    className={`tabular-nums ${pctColor(
+                      capital.margin?.financing_net_buy,
+                    )}`}
+                  >
+                    {capital.margin?.financing_net_buy == null
+                      ? "—"
+                      : `${capital.margin.financing_net_buy > 0 ? "+" : ""}${formatMoney(
+                          capital.margin.financing_net_buy,
+                        )}`}
+                  </span>
+                </div>
+              </div>
+              <div className="rounded-xl bg-slate-50/70 px-4 py-3">
+                <div className="text-xs text-slate-400">两融余额</div>
+                <div className="mt-1 text-xl font-semibold tabular-nums text-slate-900">
+                  {formatMoney(capital.margin?.total_balance)}
+                </div>
+                <div className="mt-1 text-[10px] text-slate-400">
+                  融券 {formatMoney(capital.margin?.securities_balance)} ·{" "}
+                  {capital.margin?.date ?? "—"}
+                </div>
+              </div>
             </div>
           </section>
         ) : null}

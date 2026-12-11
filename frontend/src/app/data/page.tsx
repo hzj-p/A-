@@ -28,6 +28,9 @@ const TABLE_LABELS: Record<string, string> = {
   minute_quotes: "分钟 K 线",
   intraday_snapshot: "盘中最新快照",
   stock_daily_snapshot: "日终选股快照",
+  margin_details: "融资融券明细",
+  northbound_flows: "沪深港通成交",
+  northbound_holdings: "北向持股",
 };
 
 export default function DataPage() {

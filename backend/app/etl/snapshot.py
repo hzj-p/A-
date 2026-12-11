@@ -6,7 +6,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
-from sqlalchemy import bindparam, select
+from sqlalchemy import bindparam, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.db.models import (
@@ -14,6 +14,8 @@ from app.db.models import (
     DailyQuote,
     FinancialReport,
     IntradaySnapshot,
+    MarginDetail,
+    NorthboundHolding,
     Security,
     StockDailySnapshot,
 )
@@ -86,6 +88,38 @@ async def build_snapshot_for_date(
         ),
     ):
         latest_report_by_symbol[report.symbol] = report
+
+    margin_date = await db.scalar(
+        select(func.max(MarginDetail.trade_date)).where(
+            MarginDetail.trade_date <= trade_date
+        )
+    )
+    margin_by_symbol: dict[str, MarginDetail] = {}
+    if margin_date is not None:
+        margin_rows = (
+            await db.scalars(
+                select(MarginDetail).where(
+                    MarginDetail.trade_date == margin_date
+                )
+            )
+        ).all()
+        margin_by_symbol = {row.symbol: row for row in margin_rows}
+
+    northbound_date = await db.scalar(
+        select(func.max(NorthboundHolding.trade_date)).where(
+            NorthboundHolding.trade_date <= trade_date
+        )
+    )
+    northbound_by_symbol: dict[str, NorthboundHolding] = {}
+    if northbound_date is not None:
+        northbound_rows = (
+            await db.scalars(
+                select(NorthboundHolding).where(
+                    NorthboundHolding.trade_date == northbound_date
+                )
+            )
+        ).all()
+        northbound_by_symbol = {row.symbol: row for row in northbound_rows}
 
     quote_by_symbol = {item.symbol: item for item in quotes}
     basic_by_symbol = {item.symbol: item for item in basics}
@@ -171,6 +205,8 @@ async def build_snapshot_for_date(
 
         basic = basic_by_symbol.get(security.symbol)
         report = latest_report_by_symbol.get(security.symbol)
+        margin = margin_by_symbol.get(security.symbol)
+        northbound = northbound_by_symbol.get(security.symbol)
         missing_fields: list[str] = []
         for field_name, value in {
             "close": quote.close,
@@ -209,6 +245,16 @@ async def build_snapshot_for_date(
                 "high_120d": high_120d,
                 "low_120d": low_120d,
                 "avg_amount_20d": avg_amount_20d,
+                "margin_balance": margin.financing_balance if margin else None,
+                "margin_net_buy": margin.financing_net_buy if margin else None,
+                "margin_date": margin.trade_date if margin else None,
+                "northbound_hold_market_cap": northbound.hold_market_cap
+                if northbound
+                else None,
+                "northbound_hold_ratio": northbound.hold_shares_ratio
+                if northbound
+                else None,
+                "northbound_date": northbound.trade_date if northbound else None,
                 "amount": quote.amount,
                 "total_mv": basic.total_mv if basic else None,
                 "circ_mv": basic.circ_mv if basic else None,

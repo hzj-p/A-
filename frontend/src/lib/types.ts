@@ -25,6 +25,10 @@ export interface StockRow {
   high_120d?: number | null;
   low_120d?: number | null;
   avg_amount_20d?: number | null;
+  margin_balance?: number | null;
+  margin_net_buy?: number | null;
+  northbound_hold_market_cap?: number | null;
+  northbound_hold_ratio?: number | null;
   price_time?: string;
   quote_level?: string;
   source?: string;
@@ -225,6 +229,25 @@ export interface PeerStock {
   pe_ttm: number | null;
 }
 
+export interface StockMargin {
+  trade_date: string | null;
+  financing_balance: number | null;
+  securities_balance: number | null;
+  total_balance: number | null;
+  financing_buy: number | null;
+  financing_repay: number | null;
+  financing_net_buy: number | null;
+  financing_balance_ratio: number | null;
+}
+
+export interface StockNorthbound {
+  trade_date: string | null;
+  hold_shares: number | null;
+  hold_market_cap: number | null;
+  hold_shares_ratio: number | null;
+  free_shares_ratio: number | null;
+}
+
 export interface StockProfile extends StockRow {
   trade_date: string;
   industry_detail?: string | null;
@@ -233,6 +256,40 @@ export interface StockProfile extends StockRow {
   financials: FinancialSummary;
   announcements: Announcement[];
   industry_peers: PeerStock[];
+  margin: StockMargin;
+  northbound: StockNorthbound;
+}
+
+export interface CapitalOverview {
+  trade_date: string;
+  northbound: {
+    date: string;
+    turnover: number | null;
+    sh_turnover: number | null;
+    sz_turnover: number | null;
+    southbound_net: number | null;
+    net_disclosed: boolean;
+  } | null;
+  margin: {
+    date: string;
+    count: number;
+    financing_balance: number | null;
+    securities_balance: number | null;
+    total_balance: number | null;
+    financing_net_buy: number | null;
+  } | null;
+  top_margin_net_buy: Array<{
+    symbol: string;
+    name: string;
+    financing_balance: number | null;
+    financing_net_buy: number | null;
+    pct_chg: number | null;
+  }>;
+  history: Array<{
+    trade_date: string;
+    northbound_turnover: number | null;
+    southbound_net: number | null;
+  }>;
 }
 
 export interface ScreenerField {
