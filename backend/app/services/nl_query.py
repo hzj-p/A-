@@ -23,7 +23,24 @@ ALLOWED_INTENTS = {
     "term_explain",
     "chitchat",
 }
-ALLOWED_METRICS = {"pct_chg", "amount", "turnover_rate", "total_mv"}
+ALLOWED_METRICS = {
+    "pct_chg",
+    "amount",
+    "turnover_rate",
+    "total_mv",
+    "ret_5d",
+    "ret_20d",
+    "ret_60d",
+    "volume_ratio",
+    "amplitude",
+    "dividend_yield",
+    "pledge_ratio",
+    "holder_num_change_ratio",
+    "margin_balance",
+    "margin_net_buy",
+    "northbound_hold_market_cap",
+    "northbound_hold_ratio",
+}
 ALLOWED_OPS = {
     "eq",
     "ne",
@@ -99,7 +116,7 @@ eq, ne, gt, gte, lt, lte, between, in, not_in, contains。
 {{
   "intent": "ranking|screener|stock_detail|quote|market|announcement|term_explain|chitchat",
   "mode": "eod|intraday",
-  "metric": "pct_chg|amount|turnover_rate|total_mv",
+  "metric": "pct_chg|amount|turnover_rate|total_mv|ret_5d|ret_20d|ret_60d|volume_ratio|dividend_yield|pledge_ratio|margin_net_buy|northbound_hold_ratio",
   "direction": "desc|asc",
   "limit": 20,
   "filters": [{{"field": "pe_ttm", "op": "between", "value": [0, 20], "bounds": "exclusive"}}],
@@ -117,6 +134,10 @@ eq, ne, gt, gte, lt, lte, between, in, not_in, contains。
 4. “茅台/平安银行最近公告” → announcement，symbol_query 填用户提到的名称或代码。
    “搜索回购/减持/业绩预告公告” → announcement，keyword 填关键词。
 5. “看某只股票/查报价” → stock_detail 或 quote，symbol_query 填名称或代码。
+   “融资净买入最多/北向持股比例最高/股息率最高” → ranking，metric 填对应字段，如
+   margin_net_buy、northbound_hold_ratio、dividend_yield。
+   带行业、估值、财务等条件再取“最高/最多” → screener，条件放 filters，排序放
+   sort_field，例如“食品饮料行业 ROE 最高”是 screener + industry + roe。
 6. 默认排除 ST 和停牌；用户明确说“包含 ST”或“去掉 ST 条件”时，
    设置 include_st=true，并且不要在 filters 里放 is_st=false。
 7. 追问必须继承上一轮计划：例如上一轮筛了 PE，当前说“再加上近 20 日涨幅大于 5%”，
@@ -137,6 +158,10 @@ def _clean_json(text: str) -> str:
         text = text.strip("`").strip()
         if text.lower().startswith("json"):
             text = text[4:].strip()
+    start = text.find("{")
+    end = text.rfind("}")
+    if start >= 0 and end > start:
+        return text[start : end + 1]
     return text
 
 
@@ -182,6 +207,12 @@ def _normalize(plan: dict[str, Any], latest_date: str) -> dict[str, Any]:
         filters.append(
             {"field": field, "op": op, "value": value, "bounds": bounds}
         )
+
+    if intent == "ranking" and any(
+        item["field"] not in {"is_st", "trade_status"} for item in filters
+    ):
+        # ranking 执行器不带条件过滤；带行业/估值等条件时走 screener。
+        intent = "screener"
 
     include_st = bool(plan.get("include_st"))
     if intent in {"ranking", "screener"}:
@@ -299,17 +330,31 @@ async def parse_query(
         },
         {"role": "user", "content": message},
     ]
-    response = await client.complete(
-        messages, max_tokens=1024, json_mode=True
-    )
-    text = response.get("text") or ""
-    if not text:
-        raise QueryParseError("模型返回空内容")
-
-    try:
-        raw_plan = json.loads(_clean_json(text))
-    except json.JSONDecodeError as exc:
-        raise QueryParseError("模型返回的不是合法 JSON") from exc
+    raw_plan = None
+    response = None
+    last_error: str | None = None
+    for attempt in range(2):
+        response = await client.complete(
+            messages, max_tokens=1024, json_mode=True
+        )
+        text = response.get("text") or ""
+        if not text:
+            last_error = "模型返回空内容"
+            continue
+        try:
+            raw_plan = json.loads(_clean_json(text))
+            break
+        except json.JSONDecodeError:
+            last_error = "模型返回的不是合法 JSON"
+            if attempt == 0:
+                messages = messages + [
+                    {
+                        "role": "user",
+                        "content": "请只输出合法 JSON 对象，不要 markdown 和解释。",
+                    }
+                ]
+    if raw_plan is None:
+        raise QueryParseError(last_error or "模型解析失败")
 
     plan = _normalize(raw_plan, latest_date)
     plan_cache.set(cache_key, plan)

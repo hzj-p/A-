@@ -6,7 +6,7 @@
 
 - `backend/`：FastAPI + SQLAlchemy（异步）+ JWT 登录 + 积分额度 + PostgreSQL 行情/快照 + DeepSeek 解析 + SSE 对话
 - `frontend/`：Next.js 16 + React 19 + Tailwind + lightweight-charts K 线
-- `docs/`：技术方案设计文档（V1.21）
+- `docs/`：技术方案设计文档（V1.22）
 - `docker-compose.yml`：PostgreSQL 16 + Redis 7（本机已有 PostgreSQL 18 / Memurai，可直接用）
 
 > 本机已切到 PostgreSQL，并用新浪公开接口灌入 **5,224 只沪深股票** 的最新快照，
@@ -770,7 +770,16 @@ cd backend
 ..\.venv\Scripts\python.exe -m pytest -q
 ```
 
-覆盖：健康检查、开发登录、未登录 401、对话 SSE、榜单排序与 ST 过滤、额度扣减与流水。
+覆盖：健康检查、数据健康、开发登录、CSRF、未登录 401、对话 SSE、榜单排序与 ST 过滤、额度扣减与流水、研究/资金/事件/品种数据。
+
+QueryPlan 评测：
+
+```bash
+cd backend
+..\.venv\Scripts\python.exe -m app.etl.eval_plans
+```
+
+固定 20 条问句，检查意图、过滤字段、排序字段和枚举值；当前通过 19/20（一条模糊问句模型返回非法 JSON，已加入重试但仍作为已知限制）。
 
 ## 下一步
 

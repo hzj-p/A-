@@ -33,6 +33,18 @@ METRIC_LABELS = {
     "amount": "成交额",
     "turnover_rate": "换手率",
     "total_mv": "总市值",
+    "ret_5d": "5 日涨幅",
+    "ret_20d": "20 日涨幅",
+    "ret_60d": "60 日涨幅",
+    "volume_ratio": "量比",
+    "amplitude": "振幅",
+    "dividend_yield": "股息率",
+    "pledge_ratio": "质押比例",
+    "holder_num_change_ratio": "股东户数变化",
+    "margin_balance": "融资余额",
+    "margin_net_buy": "融资净买入",
+    "northbound_hold_market_cap": "北向持股市值",
+    "northbound_hold_ratio": "北向持股比例",
 }
 
 RANKING_COLUMNS = [
@@ -256,6 +268,12 @@ async def _build_ranking(
     if warnings:
         text += f"（{warnings[0]}）"
 
+    columns = list(RANKING_COLUMNS)
+    if metric not in {column["field"] for column in columns}:
+        columns.append(
+            {"field": metric, "label": label, "unit": ""}
+        )
+
     return ChatResult(
         plan={
             "intent": "ranking",
@@ -267,7 +285,7 @@ async def _build_ranking(
             "limit": limit,
         },
         rows=rows,
-        columns=RANKING_COLUMNS,
+        columns=columns,
         citations=[
             {
                 "type": "quote",
@@ -308,6 +326,16 @@ async def _build_screener(
         )
 
     rows = result["rows"]
+    columns = list(RANKING_COLUMNS)
+    sort_field = plan["sort_field"]
+    if sort_field not in {column["field"] for column in columns}:
+        columns.append(
+            {
+                "field": sort_field,
+                "label": METRIC_LABELS.get(sort_field, sort_field),
+                "unit": "",
+            }
+        )
     return ChatResult(
         plan={
             "intent": "screener",
@@ -317,7 +345,7 @@ async def _build_screener(
             "limit": limit,
         },
         rows=rows,
-        columns=RANKING_COLUMNS,
+        columns=columns,
         citations=[
             {
                 "type": "quote",

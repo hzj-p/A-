@@ -1,0 +1,125 @@
+[
+  {
+    "message": "今日涨幅最多的股票",
+    "intent": "ranking",
+    "metric": "pct_chg"
+  },
+  {
+    "message": "今天成交额最大的前20只股票",
+    "intent": "ranking",
+    "metric": "amount"
+  },
+  {
+    "message": "换手率最高的股票",
+    "intent": "ranking",
+    "metric": "turnover_rate"
+  },
+  {
+    "message": "总市值最大的10只股票",
+    "intent": "ranking",
+    "metric": "total_mv"
+  },
+  {
+    "message": "市盈率低于15、ROE大于10%的股票",
+    "intent": "screener",
+    "fields": [
+      "pe_ttm",
+      "roe"
+    ]
+  },
+  {
+    "message": "股价低于10元且成交额大于1亿的股票",
+    "intent": "screener",
+    "fields": [
+      "close",
+      "amount"
+    ]
+  },
+  {
+    "message": "食品饮料行业里ROE最高的股票",
+    "intent": "screener",
+    "fields": [
+      "industry",
+      "roe"
+    ]
+  },
+  {
+    "message": "5日涨幅超过10%的股票",
+    "intent": "screener",
+    "fields": [
+      "ret_5d"
+    ]
+  },
+  {
+    "message": "北向持股比例高的股票",
+    "intent": "screener",
+    "fields": [
+      "northbound_hold_ratio"
+    ],
+    "intents": [
+      "ranking",
+      "screener"
+    ]
+  },
+  {
+    "message": "股息率大于3%的股票",
+    "intent": "screener",
+    "fields": [
+      "dividend_yield"
+    ]
+  },
+  {
+    "message": "融资净买入最多的股票",
+    "intent": "screener",
+    "fields": [
+      "margin_net_buy"
+    ],
+    "intents": [
+      "ranking",
+      "screener"
+    ]
+  },
+  {
+    "message": "贵州茅台怎么样",
+    "intent": "stock_detail",
+    "symbol": "贵州茅台"
+  },
+  {
+    "message": "600519 的财务状况",
+    "intent": "stock_detail",
+    "symbol": "600519"
+  },
+  {
+    "message": "今天市场怎么样",
+    "intent": "market"
+  },
+  {
+    "message": "最近有哪些公告",
+    "intent": "announcement"
+  },
+  {
+    "message": "贵州茅台最近的公告",
+    "intent": "announcement",
+    "symbol": "贵州茅台"
+  },
+  {
+    "message": "什么是PE",
+    "intent": "term_explain"
+  },
+  {
+    "message": "你好",
+    "intent": "chitchat"
+  },
+  {
+    "message": "ROE大于15且PE小于20的股票",
+    "intent": "screener",
+    "fields": [
+      "roe",
+      "pe_ttm"
+    ]
+  },
+  {
+    "message": "帮我找几只成交活跃、涨幅不大的股票",
+    "intent": "screener"
+  }
+]

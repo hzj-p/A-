@@ -39,7 +39,24 @@ from app.db.models import (
     UnlockEvent,
 )
 
-METRIC_FIELDS = {"pct_chg", "amount", "turnover_rate", "total_mv"}
+METRIC_FIELDS = {
+    "pct_chg",
+    "amount",
+    "turnover_rate",
+    "total_mv",
+    "ret_5d",
+    "ret_20d",
+    "ret_60d",
+    "volume_ratio",
+    "amplitude",
+    "dividend_yield",
+    "pledge_ratio",
+    "holder_num_change_ratio",
+    "margin_balance",
+    "margin_net_buy",
+    "northbound_hold_market_cap",
+    "northbound_hold_ratio",
+}
 CHINA_TZ = timezone(timedelta(hours=8))
 
 
@@ -1091,7 +1108,7 @@ async def get_rankings_from_db(
                 "is_st": item.is_st,
                 "trade_status": item.trade_status,
                 "latest_price": _float(latest_price),
-                "close": _float(item.close),
+                "close": _float(latest_price),
                 "pct_chg": _float(pct_chg),
                 "amount": _float(amount),
                 "turnover_rate": _float(item.turnover_rate),
