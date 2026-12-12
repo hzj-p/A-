@@ -113,8 +113,22 @@ export default function InstrumentsPage() {
             >
               {(etfs?.rows ?? []).map((row) => (
                 <tr key={row.symbol} className="hover:bg-sky-50/40">
-                  <Td mono>{row.symbol}</Td>
-                  <Td strong>{row.name}</Td>
+                  <Td mono>
+                    <Link
+                      href={`/instruments/${row.symbol}`}
+                      className="hover:text-blue-600"
+                    >
+                      {row.symbol}
+                    </Link>
+                  </Td>
+                  <Td strong>
+                    <Link
+                      href={`/instruments/${row.symbol}`}
+                      className="hover:text-blue-600"
+                    >
+                      {row.name}
+                    </Link>
+                  </Td>
                   <Td>
                     <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] text-slate-500">
                       {row.fund_type ?? "—"}
@@ -150,8 +164,22 @@ export default function InstrumentsPage() {
             >
               {(reits?.rows ?? []).map((row) => (
                 <tr key={row.symbol} className="hover:bg-emerald-50/40">
-                  <Td mono>{row.symbol}</Td>
-                  <Td strong>{row.name}</Td>
+                  <Td mono>
+                    <Link
+                      href={`/instruments/${row.symbol}`}
+                      className="hover:text-blue-600"
+                    >
+                      {row.symbol}
+                    </Link>
+                  </Td>
+                  <Td strong>
+                    <Link
+                      href={`/instruments/${row.symbol}`}
+                      className="hover:text-blue-600"
+                    >
+                      {row.name}
+                    </Link>
+                  </Td>
                   <Td>
                     <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] text-emerald-600">
                       {row.asset_type ?? "—"}
@@ -196,8 +224,22 @@ export default function InstrumentsPage() {
             >
               {(bonds?.rows ?? []).map((row) => (
                 <tr key={row.symbol} className="hover:bg-amber-50/40">
-                  <Td mono>{row.symbol}</Td>
-                  <Td strong>{row.name}</Td>
+                  <Td mono>
+                    <Link
+                      href={`/instruments/${row.symbol}`}
+                      className="hover:text-blue-600"
+                    >
+                      {row.symbol}
+                    </Link>
+                  </Td>
+                  <Td strong>
+                    <Link
+                      href={`/instruments/${row.symbol}`}
+                      className="hover:text-blue-600"
+                    >
+                      {row.name}
+                    </Link>
+                  </Td>
                   <Td right>{formatPrice(row.price)}</Td>
                   <Td right className={pctColor(row.pct_chg)}>
                     {formatPct(row.pct_chg)}

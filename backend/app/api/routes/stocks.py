@@ -10,6 +10,7 @@ from app.mock_data import MOCK_ANNOUNCEMENTS, MOCK_TRADE_DATE
 from app.services.market_data import (
     compare_stocks_from_db,
     get_announcements_from_db,
+    get_financial_history_from_db,
     get_financials_from_db,
     get_kline_from_db,
     get_minute_kline_from_db,
@@ -217,6 +218,21 @@ async def financials(
         "pe_ttm": stock.get("pe_ttm"),
         "pb": stock.get("pb"),
     }
+
+
+@router.get("/{symbol}/financials/history")
+async def financial_history(
+    symbol: str,
+    periods: int = Query(default=8, ge=1, le=20),
+    db: AsyncSession = Depends(get_db),
+) -> dict:
+    stored = await get_financial_history_from_db(db, symbol, periods=periods)
+    if stored is None:
+        raise HTTPException(
+            status_code=404,
+            detail={"code": "no_match", "message": "暂无财务历史数据"},
+        )
+    return stored
 
 
 @router.get("/{symbol}/announcements")

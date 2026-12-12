@@ -59,10 +59,32 @@ def _report_type(item: dict[str, Any], report_period: date) -> str:
     }.get(report_period.month, "FY")
 
 
+def _default_report_date(today: date | None = None) -> str:
+    today = today or date.today()
+    if today.month >= 10:
+        return f"{today.year}-09-30"
+    if today.month >= 7:
+        return f"{today.year}-06-30"
+    if today.month >= 4:
+        return f"{today.year}-03-31"
+    return f"{today.year - 1}-12-31"
+
+
+def _previous_period(period: date) -> date:
+    if period.month == 3:
+        return date(period.year - 1, 12, 31)
+    if period.month == 6:
+        return date(period.year, 3, 31)
+    if period.month == 9:
+        return date(period.year, 6, 30)
+    return date(period.year, 9, 30)
+
+
 async def sync_financials(
     db: AsyncSession,
     report_date: str,
     page_size: int = 500,
+    rebuild_snapshot: bool = True,
 ) -> dict[str, int]:
     rows_by_key: dict[tuple, dict[str, Any]] = {}
     page = 1
@@ -134,9 +156,70 @@ async def sync_financials(
 
     latest = await db.scalar(select(func.max(StockDailySnapshot.trade_date)))
     snapshot_count = 0
-    if latest is not None:
+    if rebuild_snapshot and latest is not None:
         snapshot_count = await build_snapshot_for_date(
             db, latest, snapshot_source="eastmoney"
         )
 
     return {"financials": count, "snapshot": snapshot_count}
+
+
+async def sync_financial_history(
+    db: AsyncSession,
+    periods: int = 8,
+    rebuild_snapshot: bool = True,
+) -> dict[str, int]:
+    period = datetime.strptime(
+        _default_report_date(), "%Y-%m-%d"
+    ).date()
+    total = 0
+    for index in range(max(1, periods)):
+        value = period.isoformat()
+        result = await sync_financials(
+            db, value, rebuild_snapshot=False
+        )
+        total += result["financials"]
+        print(f"财务 {index + 1}/{periods}: {value} -> {result['financials']}")
+        period = _previous_period(period)
+
+    snapshot_count = 0
+    if rebuild_snapshot:
+        latest = await db.scalar(select(func.max(StockDailySnapshot.trade_date)))
+        if latest is not None:
+            snapshot_count = await build_snapshot_for_date(
+                db, latest, snapshot_source="eastmoney"
+            )
+    return {"financials": total, "snapshot": snapshot_count}
+
+
+async def main() -> None:
+    import argparse
+
+    parser = argparse.ArgumentParser(description="同步财务数据")
+    parser.add_argument("--report-date", default=None)
+    parser.add_argument("--history", action="store_true")
+    parser.add_argument("--periods", type=int, default=8)
+    parser.add_argument("--no-rebuild", action="store_true")
+    args = parser.parse_args()
+
+    from app.db.session import SessionLocal, init_db
+
+    await init_db()
+    async with SessionLocal() as db:
+        if args.history:
+            result = await sync_financial_history(
+                db,
+                periods=args.periods,
+                rebuild_snapshot=not args.no_rebuild,
+            )
+        else:
+            result = await sync_financials(
+                db,
+                args.report_date or _default_report_date(),
+                rebuild_snapshot=not args.no_rebuild,
+            )
+        print(result)
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

@@ -9,6 +9,7 @@ from app.db.models import (
     DividendPlan,
     DragonTigerDetail,
     EtfSnapshot,
+    FinancialReport,
     IndustryFundFlow,
     MarginDetail,
     NorthboundFlow,
@@ -226,6 +227,21 @@ async def _seed() -> None:
             )
         )
         db.add(
+            FinancialReport(
+                symbol=SYMBOLS[0],
+                report_period=CAPITAL_DAY,
+                report_type="Q3",
+                revision_no=1,
+                announce_date=CAPITAL_DAY,
+                revenue=Decimal(100000000),
+                net_profit=Decimal(20000000),
+                roe=Decimal("12.00"),
+                revenue_yoy=Decimal("8.00"),
+                net_profit_yoy=Decimal("10.00"),
+                source="test",
+            )
+        )
+        db.add(
             IndustryFundFlow(
                 trade_date=CAPITAL_DAY,
                 category="test_industry",
@@ -338,6 +354,11 @@ async def _cleanup() -> None:
                 IndustryFundFlow.trade_date == CAPITAL_DAY
             )
         )
+        await db.execute(
+            delete(FinancialReport).where(
+                FinancialReport.symbol.in_(SYMBOLS)
+            )
+        )
         await db.commit()
 
 
@@ -412,5 +433,15 @@ async def test_industry_overview_and_stock_profile(client):
         assert flow.status_code == 200
         assert flow.json()["rows"][0]["net_amount"] == 1000000.0
         assert flow.json()["net_inflow_total"] == 1000000.0
+
+        history = await client.get("/api/stocks/999101.SH/financials/history")
+        assert history.status_code == 200
+        assert history.json()["rows"][0]["roe"] == 12.0
+        detail = await client.get("/api/instruments/999301.SH")
+        assert detail.status_code == 200
+        assert detail.json()["kind"] == "etf"
+        bond_detail = await client.get("/api/instruments/999303.SH")
+        assert bond_detail.status_code == 200
+        assert bond_detail.json()["underlying_symbol"] == "999101.SH"
     finally:
         await _cleanup()

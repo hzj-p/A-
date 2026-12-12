@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档名称 | A 股研究助手技术方案设计文档 |
-| 版本 | V1.20（评审稿） |
+| 版本 | V1.21（评审稿） |
 | 日期 | 2026-12-10 |
 | 依据 | 《A 股研究助手产品需求文档》V0.1（2026-12-09，共 6 页） |
 | 适用范围 | P0 首版；包含 P1/P2 的扩展点设计 |
@@ -159,7 +159,7 @@ sequenceDiagram
     end
 ```
 
-**个股页**：前端按 `symbol` 请求 `/api/stocks/{symbol}`、`/kline`、`/financials`、`/announcements`，四个接口可并行；K 线与行情共用同一 `snapshot_id`，避免同页数据日期不一致。
+**个股页**：前端按 `symbol` 请求 `/profile` 聚合行情/财务/公告/同业数据，再并行请求 `/kline` 和 `/financials/history`；K 线与行情共用同一交易日口径，避免同页数据日期不一致。
 
 ### 2.4 架构决策摘要（ADR）
 
@@ -1244,7 +1244,8 @@ python -m app.etl.run --demo
 python -m app.etl.run --sina --limit 6000 --history-limit 200 --history-days 120
 
 # 财务：东财数据中心按报告期拉全市场，并重建快照
-python -m app.etl.run --financials --report-date 2026-09-30
+python -m app.etl.financials --report-date 2026-09-30
+python -m app.etl.financials --history --periods 8
 
 # 公告：巨潮资讯最近 7 天，存标题/时间/原文链接
 python -m app.etl.run --announcements --announcement-days 7 --announcement-max-pages 50
@@ -1412,8 +1413,12 @@ python -m app.etl.history_backfill
 | POST | `/api/screener/query` | 执行选股 DSL | 否 |
 | GET | `/api/stocks/search?q=` | 证券检索 | 否 |
 | GET | `/api/stocks/{symbol}` | 个股概览 | 否 |
+| GET | `/api/stocks/{symbol}/profile` | 行情/画像/财务/同业/事件聚合 | 否 |
 | GET | `/api/stocks/{symbol}/kline` | K 线 | 否 |
 | GET | `/api/stocks/{symbol}/financials` | 财务摘要 | 否 |
+| GET | `/api/stocks/{symbol}/financials/history` | 多报告期财务趋势 | 否 |
+| GET | `/api/instruments/{symbol}` | ETF/REITs/可转债详情 | 否 |
+| GET | `/api/instruments/{symbol}/kline` | 品种日 K | 否 |
 | GET | `/api/stocks/{symbol}/announcements` | 公告列表 | 否 |
 | GET | `/api/market/overview` | 市场概览 | 否 |
 | GET | `/api/market/rankings` | 涨幅/成交额/换手率榜（日终或盘中） | 否 |
@@ -1768,6 +1773,20 @@ data: {"trace_id":"...","elapsed_ms":1234,"snapshot_id":"..."}
 - 行业资金流独立成表，不依赖个股快照，避免分类口径差异影响选股。
 
 新增表：`industry_fund_flows`，迁移 `0009_industry_fund_flow`。
+
+### 9.19 财务趋势
+
+- `GET /api/stocks/{symbol}/financials/history?periods=8`：按报告期返回营收、净利润、ROE、同比；
+- 同一报告期取最新公告版本，避免修订版重复；
+- 个股页新增财务趋势图：营业收入和归母净利润双折线（亿元）；
+- ETL 支持 `python -m app.etl.financials --history --periods 8` 回填。
+
+### 9.20 交易品种详情
+
+- `GET /api/instruments/{symbol}`：返回 ETF/REITs/可转债类型与关键要素；
+- `GET /api/instruments/{symbol}/kline?days=120`：新浪日 K，按需返回；
+- 前端 `/instruments/{symbol}`：品种头部、属性卡、日 K 线；
+- 可转债详情可跳转正股页。
 
 ---
 
@@ -2298,6 +2317,7 @@ data: {"code":"missing_data","message":"当日快照尚未就绪","trace_id":"..
 | 2026-12-11 | V1.18 | 新增 ETF、公募 REITs、可转债行情与要素 ETL；新增交易品种页和接口；三类品种独立成表，不进入 A 股快照 |
 | 2026-12-11 | V1.19 | 新增行业资金流 ETL，保存传统行业与细分行业净流入；市场结构页增加资金流标签 |
 | 2026-12-12 | V1.20 | 生产化基线：CSRF、Redis 限流、安全响应头、TrustedHost；数据健康检查与任务批次；Webhook 告警；数据库备份；Docker Compose；CI 与迁移幂等修复 |
+| 2026-12-12 | V1.21 | 财务历史回填与趋势图；ETF/REITs/可转债详情页与日 K；Docker 镜像和 Compose 实际构建启动验证通过 |
 
 ---
 

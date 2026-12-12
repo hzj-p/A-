@@ -700,6 +700,66 @@ async def get_pledges_from_db(
     }
 
 
+async def get_instrument_from_db(
+    db: AsyncSession, symbol: str
+) -> dict[str, Any] | None:
+    symbol = symbol.upper()
+    etf = await db.get(EtfSnapshot, symbol)
+    if etf is not None:
+        return {
+            "kind": "etf",
+            "symbol": etf.symbol,
+            "name": etf.name,
+            "price": _float(etf.price),
+            "pct_chg": _float(etf.pct_chg),
+            "amount": _float(etf.amount),
+            "volume": etf.volume,
+            "turnover_rate": _float(etf.turnover_rate),
+            "total_mv": _float(etf.total_mv),
+            "fund_type": etf.fund_type,
+            "trade_date": etf.trade_date.isoformat(),
+        }
+    reit = await db.get(ReitSnapshot, symbol)
+    if reit is not None:
+        return {
+            "kind": "reit",
+            "symbol": reit.symbol,
+            "name": reit.name,
+            "price": _float(reit.price),
+            "pct_chg": _float(reit.pct_chg),
+            "amount": _float(reit.amount),
+            "volume": reit.volume,
+            "fund_scale": _float(reit.fund_scale),
+            "asset_type": reit.asset_type,
+            "exchange": reit.exchange,
+            "trade_date": reit.trade_date.isoformat(),
+        }
+    bond = await db.get(ConvertibleBondSnapshot, symbol)
+    if bond is not None:
+        return {
+            "kind": "bond",
+            "symbol": bond.symbol,
+            "name": bond.name,
+            "price": _float(bond.price),
+            "pct_chg": _float(bond.pct_chg),
+            "amount": _float(bond.amount),
+            "volume": bond.volume,
+            "conversion_price": _float(bond.conversion_price),
+            "conversion_premium_ratio": _float(
+                bond.conversion_premium_ratio
+            ),
+            "underlying_symbol": bond.underlying_symbol,
+            "underlying_name": bond.underlying_name,
+            "rating": bond.rating,
+            "issue_scale": _float(bond.issue_scale),
+            "expire_date": bond.expire_date.isoformat()
+            if bond.expire_date
+            else None,
+            "trade_date": bond.trade_date.isoformat(),
+        }
+    return None
+
+
 async def get_etfs_from_db(
     db: AsyncSession, limit: int = 50, fund_type: str | None = None
 ) -> dict[str, Any] | None:
@@ -1534,6 +1594,48 @@ async def get_financials_from_db(
         ),
         "pe_ttm": _float(item.pe_ttm),
         "pb": _float(item.pb),
+    }
+
+
+async def get_financial_history_from_db(
+    db: AsyncSession, symbol: str, periods: int = 8
+) -> dict[str, Any] | None:
+    rows = (
+        await db.scalars(
+            select(FinancialReport)
+            .where(FinancialReport.symbol == symbol.upper())
+            .order_by(
+                FinancialReport.report_period.desc(),
+                FinancialReport.announce_date.desc(),
+                FinancialReport.revision_no.desc(),
+            )
+        )
+    ).all()
+    if not rows:
+        return None
+
+    latest_by_period: dict[date, FinancialReport] = {}
+    for row in rows:
+        latest_by_period.setdefault(row.report_period, row)
+    ordered = sorted(latest_by_period.values(), key=lambda row: row.report_period)
+    ordered = ordered[-max(1, periods) :]
+    return {
+        "symbol": symbol.upper(),
+        "rows": [
+            {
+                "report_period": row.report_period.isoformat(),
+                "report_type": row.report_type,
+                "announce_date": row.announce_date.isoformat()
+                if row.announce_date
+                else None,
+                "revenue": _float(row.revenue),
+                "net_profit": _float(row.net_profit),
+                "roe": _float(row.roe),
+                "revenue_yoy": _float(row.revenue_yoy),
+                "net_profit_yoy": _float(row.net_profit_yoy),
+            }
+            for row in ordered
+        ],
     }
 
 

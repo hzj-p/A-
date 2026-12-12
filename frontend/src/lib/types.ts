@@ -450,6 +450,30 @@ export interface PledgesResponse {
   }>;
 }
 
+export interface InstrumentDetail {
+  kind: "etf" | "reit" | "bond";
+  symbol: string;
+  name: string;
+  price: number | null;
+  pct_chg: number | null;
+  amount: number | null;
+  volume: number | null;
+  trade_date: string;
+  turnover_rate?: number | null;
+  total_mv?: number | null;
+  fund_type?: string | null;
+  fund_scale?: number | null;
+  asset_type?: string | null;
+  exchange?: string | null;
+  conversion_price?: number | null;
+  conversion_premium_ratio?: number | null;
+  underlying_symbol?: string | null;
+  underlying_name?: string | null;
+  rating?: string | null;
+  issue_scale?: number | null;
+  expire_date?: string | null;
+}
+
 export interface EtfsResponse {
   count: number;
   total_amount: number | null;
@@ -523,6 +547,20 @@ export interface IndustryFundFlowResponse {
     leader_name: string | null;
     leader_pct_chg: number | null;
     leader_net_ratio: number | null;
+  }>;
+}
+
+export interface FinancialHistory {
+  symbol: string;
+  rows: Array<{
+    report_period: string;
+    report_type: string;
+    announce_date: string | null;
+    revenue: number | null;
+    net_profit: number | null;
+    roe: number | null;
+    revenue_yoy: number | null;
+    net_profit_yoy: number | null;
   }>;
 }
 

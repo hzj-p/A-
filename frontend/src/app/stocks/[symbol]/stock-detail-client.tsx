@@ -23,6 +23,7 @@ import { useParams } from "next/navigation";
 import { useEffect, useState } from "react";
 
 import AppShell from "@/components/AppShell";
+import FinancialTrendChart from "@/components/FinancialTrendChart";
 import KLineChart from "@/components/KLineChart";
 import { apiGet } from "@/lib/api";
 import {
@@ -31,12 +32,18 @@ import {
   formatPrice,
   pctColor,
 } from "@/lib/format";
-import type { KlineResponse, StockProfile } from "@/lib/types";
+import type {
+  FinancialHistory,
+  KlineResponse,
+  StockProfile,
+} from "@/lib/types";
 
 export default function StockDetailClient() {
   const params = useParams<{ symbol: string }>();
   const symbol = decodeURIComponent(String(params.symbol));
   const [profile, setProfile] = useState<StockProfile | null>(null);
+  const [financialHistory, setFinancialHistory] =
+    useState<FinancialHistory | null>(null);
   const [kline, setKline] = useState<KlineResponse | null>(null);
   const [adjust, setAdjust] = useState<"none" | "qfq" | "hfq">("none");
   const [period, setPeriod] = useState<"1d" | "1m">("1d");
@@ -56,6 +63,16 @@ export default function StockDetailClient() {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : "个股加载失败");
         }
+      });
+
+    apiGet<FinancialHistory>(
+      `/api/stocks/${encodeURIComponent(symbol)}/financials/history?periods=8`,
+    )
+      .then((data) => {
+        if (!cancelled) setFinancialHistory(data);
+      })
+      .catch(() => {
+        if (!cancelled) setFinancialHistory(null);
       });
 
     return () => {
@@ -377,6 +394,37 @@ export default function StockDetailClient() {
                 );
               })}
             </section>
+
+            {financialHistory && financialHistory.rows.length > 1 ? (
+              <section className="rounded-3xl border border-slate-200/80 bg-white/90 p-5 shadow-sm backdrop-blur">
+                <div className="flex items-center justify-between">
+                  <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+                    <TrendingUp size={16} className="text-blue-600" />
+                    财务趋势
+                  </h2>
+                  <span className="text-xs text-slate-400">
+                    最近 {financialHistory.rows.length} 个报告期
+                  </span>
+                </div>
+                <div className="mt-3">
+                  <FinancialTrendChart data={financialHistory} />
+                </div>
+                <div className="mt-3 grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                  {financialHistory.rows.slice(-4).map((row) => (
+                    <div
+                      key={row.report_period}
+                      className="rounded-xl bg-slate-50 px-3 py-2"
+                    >
+                      <div className="text-slate-400">{row.report_period}</div>
+                      <div className="mt-1 text-slate-700">
+                        ROE{" "}
+                        {row.roe == null ? "—" : `${row.roe.toFixed(2)}%`}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : null}
 
             <section className="rounded-3xl border border-slate-200/80 bg-white/90 p-5 shadow-sm backdrop-blur">
               <div className="flex flex-wrap items-center justify-between gap-2">

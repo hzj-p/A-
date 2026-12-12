@@ -6,7 +6,7 @@
 
 - `backend/`：FastAPI + SQLAlchemy（异步）+ JWT 登录 + 积分额度 + PostgreSQL 行情/快照 + DeepSeek 解析 + SSE 对话
 - `frontend/`：Next.js 16 + React 19 + Tailwind + lightweight-charts K 线
-- `docs/`：技术方案设计文档（V1.20）
+- `docs/`：技术方案设计文档（V1.21）
 - `docker-compose.yml`：PostgreSQL 16 + Redis 7（本机已有 PostgreSQL 18 / Memurai，可直接用）
 
 > 本机已切到 PostgreSQL，并用新浪公开接口灌入 **5,224 只沪深股票** 的最新快照，
@@ -147,6 +147,8 @@ API_BASE_URL=http://127.0.0.1:8002 npm run dev
 | K 线图 | 个股页 | 日 K + 分钟 K，lightweight-charts 蜡烛图 + 成交量；日 K 支持前复权/后复权 |
 | 分钟行情 | `GET /api/stocks/{symbol}/kline?period=1m` | 1 分钟 K 线，按需拉取并缓存，页面每分钟自动刷新 |
 | 财务数据 | `GET /api/stocks/{symbol}/financials` | 报告期、披露时间、ROE、营收/净利润同比 |
+| 财务趋势 | `GET /api/stocks/{symbol}/financials/history` | 最近 8 个报告期营收、净利润、ROE 趋势图 |
+| 品种详情 | 前端 `/instruments/{symbol}` | ETF/REITs/可转债详情 + 120 日 K 线 |
 | 公告 | `GET /api/stocks/{symbol}/announcements` | 巨潮公告标题、时间、原文链接 |
 | 公告搜索 | `GET /api/announcements/search` | 关键词/证券代码/日期范围检索，分页，原文链接 |
 | 数据查看 | 前端 `/data`、`GET /api/market/data-status` | 表数量、最新日期、数据源、涨幅榜 |
@@ -204,7 +206,7 @@ cd backend
 - **100 只公募 REITs** 最新行情
 - **303 只可转债** 行情与发行要素
 - **202 条行业资金流**（48 个传统行业 + 154 个细分行业）
-- **3,027 条财务报告**（东财数据中心，2026 Q3）
+- **25,649 条财务报告**（最近 8 个报告期）
 - **1,392 条公告**（巨潮资讯，最近 7 天）
 - **3 条指数行情**（上证、深证、沪深 300）
 - **3,600 条 1 分钟 K 线**（600519、000001、002594 各 1200 根，其他按需拉取）
@@ -276,11 +278,12 @@ $env:PGPASSFILE = "D:\software\PostgreSQL\pgpass.conf"
 
 ### 财务数据：东方财富数据中心
 
-一次拉某个报告期的全市场财务数据（营收、净利润、ROE、同比），并重建最新快照：
+一次拉某个报告期的全市场财务数据（营收、净利润、ROE、同比），或回填最近多个报告期：
 
 ```bash
 cd backend
-..\.venv\Scripts\python.exe -m app.etl.run --financials --report-date 2026-09-30
+..\.venv\Scripts\python.exe -m app.etl.financials --report-date 2026-09-30
+..\.venv\Scripts\python.exe -m app.etl.financials --history --periods 8
 ```
 
 ### 行业与公司画像：东方财富数据中心
@@ -771,9 +774,9 @@ cd backend
 
 ## 下一步
 
-1. 补更多报告期财务和财务趋势图；
+1. 财务历史扩到 10 年，并补单季度环比；
 2. 补用量明细页与公告全文检索；
-3. 接入申万/中信行业分类、行业指数和行业资金流；
+3. 接入申万/中信行业分类和行业指数；
 4. 补 ETF 份额变化、可转债强赎/下修事件、龙虎榜游资席位；
 5. 用新 Alembic 迁移加 JSONB、分区和索引；
 6. 看板支持自定义卡片布局与自选排序；

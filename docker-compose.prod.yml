@@ -1,3 +1,5 @@
+name: astock
+
 services:
   db:
     image: postgres:16
