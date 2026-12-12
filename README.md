@@ -6,7 +6,7 @@
 
 - `backend/`：FastAPI + SQLAlchemy（异步）+ JWT 登录 + 积分额度 + PostgreSQL 行情/快照 + DeepSeek 解析 + SSE 对话
 - `frontend/`：Next.js 16 + React 19 + Tailwind + lightweight-charts K 线
-- `docs/`：技术方案设计文档（V1.23）
+- `docs/`：技术方案设计文档（V1.24）
 - `docker-compose.yml`：PostgreSQL 16 + Redis 7（本机已有 PostgreSQL 18 / Memurai，可直接用）
 
 > 本机已切到 PostgreSQL，并用新浪公开接口灌入 **5,224 只沪深股票** 的最新快照，
@@ -425,7 +425,7 @@ backend/scripts/install_minute_poll_task.ps1 # 管理员 PowerShell 注册计划
 
 `data_flow` 把“让数据流动起来”的几件事合成一个常驻进程：
 
-- 交易时段每 300 秒用新浪批量报价接口刷新全市场，只发约 11 个请求，写 `daily_quotes` / `intraday_snapshot`；
+- 交易时段每 60 秒用新浪批量报价接口刷新全市场，只发约 11 个请求，写 `daily_quotes` / `intraday_snapshot`；
 - 行情日期取新浪实时报价里的日期，避免盘中日 K 接口还没有当天 bar 时把价格写到上一交易日；
 - 当天首次刷新会带上上一交易日的估值字段并构建当日快照，之后只回写价格、涨跌幅、成交额，看板、榜单和选股结果跟着盘中变化；
 - 每个交易日 15:10 后走完整同步，补齐当日 PE/PB/市值/换手率并重建完整日终快照（5/20 日收益、财务指标一次算齐）；
@@ -447,7 +447,7 @@ cd backend
 
 常用参数：
 
-- `--spot-interval 300`：盘中行情刷新间隔（秒）
+- `--spot-interval 60`：盘中行情刷新间隔（秒），新浪接口限流时可调回 120/300
 - `--eod-time 15:10`：日终快照时间
 - `--announcement-interval 360`：公告同步间隔（分钟）
 - `--announcement-days 2`：每次同步最近几天
@@ -674,7 +674,7 @@ K 线图交互：
 - 登录后展示自选股前 5 只及涨跌幅。
 
 看板读取现有 `/api/market/overview`、`/api/market/rankings`、`/api/announcements/search` 和 `/api/watchlists`。
-配合 `data_flow` 运行时，盘中每 5 分钟更新一次。
+看板每 60 秒自动刷新一次；配合 `data_flow` 时，盘中行情约每 60 秒更新。
 
 ## 数据分层与整合
 

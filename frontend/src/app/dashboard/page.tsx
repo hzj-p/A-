@@ -47,50 +47,75 @@ export default function DashboardPage() {
   );
   const [watchItems, setWatchItems] = useState<WatchItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [updatedAt, setUpdatedAt] = useState<Date | null>(null);
 
   useEffect(() => {
     let active = true;
-    Promise.all([
-      apiGet<MarketOverview>("/api/market/overview"),
-      apiGet<RankingResponse>("/api/market/rankings?limit=8"),
-      apiGet<{ items: DashboardAnnouncement[] }>(
-        "/api/announcements/search?page_size=5",
-      ),
-      apiGet<IndustryResponse>("/api/market/industries"),
-    ])
-      .then(([market, rank, anns, industryData]) => {
+    let inFlight = false;
+
+    async function load() {
+      if (inFlight) return;
+      inFlight = true;
+      try {
+        const [market, rank, anns, industryData] = await Promise.all([
+          apiGet<MarketOverview>("/api/market/overview"),
+          apiGet<RankingResponse>("/api/market/rankings?limit=8"),
+          apiGet<{ items: DashboardAnnouncement[] }>(
+            "/api/announcements/search?page_size=5",
+          ),
+          apiGet<IndustryResponse>("/api/market/industries"),
+        ]);
         if (!active) return;
         setOverview(market);
         setRanking(rank);
         setAnnouncements(anns.items);
         setIndustries(industryData);
-      })
-      .catch((err) => {
+        setError(null);
+        setUpdatedAt(new Date());
+      } catch (err) {
         if (active) {
           setError(err instanceof Error ? err.message : "看板数据加载失败");
         }
-      });
+      } finally {
+        inFlight = false;
+      }
+    }
 
-    apiGet<CapitalOverview>("/api/market/capital")
-      .then((data) => {
-        if (active) setCapital(data);
-      })
-      .catch(() => {
-        if (active) setCapital(null);
-      });
+    async function loadAuxiliary() {
+      const [capitalData, watchData] = await Promise.allSettled([
+        apiGet<CapitalOverview>("/api/market/capital"),
+        apiGet<{ items: Array<{ items: WatchItem[] }> }>(
+          "/api/watchlists",
+        ),
+      ]);
+      if (!active) return;
+      if (capitalData.status === "fulfilled") {
+        setCapital(capitalData.value);
+      } else {
+        setCapital(null);
+      }
+      if (watchData.status === "fulfilled") {
+        setWatchItems(watchData.value.items[0]?.items ?? []);
+      } else if (
+        !(
+          watchData.reason instanceof ApiError &&
+          watchData.reason.status === 401
+        )
+      ) {
+        setWatchItems([]);
+      }
+    }
 
-    apiGet<{ items: Array<{ items: WatchItem[] }> }>("/api/watchlists")
-      .then((data) => {
-        if (active) setWatchItems(data.items[0]?.items ?? []);
-      })
-      .catch((err) => {
-        if (active && !(err instanceof ApiError && err.status === 401)) {
-          setWatchItems([]);
-        }
-      });
+    void load();
+    void loadAuxiliary();
+    const timer = window.setInterval(() => {
+      void load();
+      void loadAuxiliary();
+    }, 60_000);
 
     return () => {
       active = false;
+      window.clearInterval(timer);
     };
   }, []);
 
@@ -116,11 +141,21 @@ export default function DashboardPage() {
               </p>
             </div>
           </div>
-          {overview ? (
-            <span className="rounded-full border border-slate-200 bg-white/80 px-3 py-1.5 text-xs text-slate-500 shadow-sm">
-              数据日 {overview.trade_date}
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[11px] text-slate-400">
+              每 60 秒自动刷新
+              {updatedAt
+                ? ` · 更新于 ${updatedAt.toLocaleTimeString("zh-CN", {
+                    hour12: false,
+                  })}`
+                : ""}
             </span>
-          ) : null}
+            {overview ? (
+              <span className="rounded-full border border-slate-200 bg-white/80 px-3 py-1.5 text-xs text-slate-500 shadow-sm">
+                数据日 {overview.trade_date}
+              </span>
+            ) : null}
+          </div>
         </header>
 
         {error ? (

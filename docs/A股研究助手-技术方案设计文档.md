@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档名称 | A 股研究助手技术方案设计文档 |
-| 版本 | V1.23（评审稿） |
+| 版本 | V1.24（评审稿） |
 | 日期 | 2026-12-10 |
 | 依据 | 《A 股研究助手产品需求文档》V0.1（2026-12-09，共 6 页） |
 | 适用范围 | P0 首版；包含 P1/P2 的扩展点设计 |
@@ -1281,7 +1281,7 @@ python -m app.etl.run --sync --start 2026-11-01 --end 2026-12-10
 
 `python -m app.etl.data_flow` 负责让日终数据与公告持续更新，独立于 FastAPI 进程运行：
 
-- 交易时段默认每 300 秒调用新浪批量报价接口（约 11 个请求覆盖全市场），写 `daily_quotes` 与 `intraday_snapshot`，不再逐页抓取股票列表；
+- 交易时段默认每 60 秒调用新浪批量报价接口（约 11 个请求覆盖全市场），写 `daily_quotes` 与 `intraday_snapshot`，不再逐页抓取股票列表；如遇限流可调回 120/300 秒；
 - 行情日期以上证指数实时报价中的日期为准，不依赖盘中可能缺失当天 bar 的日 K 接口，避免把当天价格写到上一交易日；
 - 当天首次刷新时把上一交易日 `daily_basic` 的估值字段带到当天，构建当日快照；之后调用 `refresh_snapshot_intraday` 只回写 `close` / `pct_chg` / `amount`，避免重算 5/20 日收益，让看板、榜单和选股跟随盘中价格变化；
 - 每个交易日 15:10 后调用完整 `build_snapshot_for_date`，重算收益、估值和财务字段；
@@ -1294,7 +1294,7 @@ python -m app.etl.run --sync --start 2026-11-01 --end 2026-12-10
 
 | 任务 | 频率 | 时间窗口 | 写入 |
 | --- | --- | --- | --- |
-| 盘中行情 | 300 秒 | 交易日 09:30–11:30 / 13:00–15:00 | `daily_quotes`、`intraday_snapshot`、快照价量 |
+| 盘中行情 | 60 秒 | 交易日 09:30–11:30 / 13:00–15:00 | `daily_quotes`、`intraday_snapshot`、快照价量 |
 | 日终快照 | 每日一次 | 交易日 15:10 后 | 完整 `daily_basic` 与 `stock_daily_snapshot` |
 | 公告 | 360 分钟 | 全天 | `announcements` |
 | 财务 | 每周一 | 10:00 后 | `financial_reports` 与快照财务字段 |
@@ -2325,6 +2325,7 @@ data: {"code":"missing_data","message":"当日快照尚未就绪","trace_id":"..
 | 2026-12-12 | V1.21 | 财务历史回填与趋势图；ETF/REITs/可转债详情页与日 K；Docker 镜像和 Compose 实际构建启动验证通过 |
 | 2026-12-12 | V1.22 | 新增 QueryPlan 固定评测集与脚本；扩展资金面/股息/质押/解禁等排序指标；解析器支持 JSON 提取重试、带条件的 ranking 自动转 screener |
 | 2026-12-12 | V1.23 | 新增 Prometheus `/api/metrics`；data_flow 每 30 分钟自动健康检查；价格提醒触发接入 Webhook |
+| 2026-12-12 | V1.24 | 看板改为每 60 秒自动刷新；盘中全市场快照默认间隔从 300 秒调整为 60 秒 |
 
 ---
 

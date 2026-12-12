@@ -438,7 +438,7 @@ async def main(args: argparse.Namespace) -> None:
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="常驻数据流调度器")
     parser.add_argument("--limit", type=int, default=6000)
-    parser.add_argument("--spot-interval", type=int, default=300)
+    parser.add_argument("--spot-interval", type=int, default=60)
     parser.add_argument("--poll-interval", type=int, default=30)
     parser.add_argument("--eod-time", default="15:10")
     parser.add_argument("--capital-time", default="19:00")
