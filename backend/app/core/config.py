@@ -40,6 +40,12 @@ class Settings(BaseSettings):
     export_enabled: bool = True
     max_export_rows: int = 10000
 
+    cache_enabled: bool = True
+    cache_default_ttl: int = 30
+    db_pool_size: int = 10
+    db_max_overflow: int = 20
+    db_pool_recycle: int = 1800
+
     rate_limit_enabled: bool = True
     rate_limit_login_per_minute: int = 10
     rate_limit_chat_per_minute: int = 30

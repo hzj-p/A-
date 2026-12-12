@@ -6,6 +6,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db
+from app.core.cache import cache_stats
 from app.core.config import settings
 from app.services.ops import get_data_health
 from app.services.plan_cache import plan_cache
@@ -61,6 +62,7 @@ async def health(db: AsyncSession = Depends(get_db)) -> dict:
         "llm_model": settings.llm_model,
         "llm_configured": bool(settings.llm_api_key),
         "plan_cache": plan_cache.stats(),
+        "api_cache": cache_stats(),
     }
 
 

@@ -5,6 +5,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db
+from app.core.cache import cached_json
 from app.etl.sina import fetch_kline, symbol_to_sina
 from app.services.market_data import get_instrument_from_db
 
@@ -33,7 +34,11 @@ async def detail(
     symbol: str,
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    item = await get_instrument_from_db(db, symbol)
+    item = await cached_json(
+        f"instrument:detail:{symbol.upper()}",
+        30,
+        lambda: get_instrument_from_db(db, symbol),
+    )
     if item is None:
         raise HTTPException(
             status_code=404,

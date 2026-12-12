@@ -19,6 +19,7 @@ from pathlib import Path
 
 from sqlalchemy import text
 
+from app.core.cache import cache_delete
 from app.core.config import settings
 from app.db.session import SessionLocal, engine, init_db
 from app.etl.announcements import sync_announcements
@@ -120,6 +121,8 @@ async def run_job(
         await record_batch_finish(
             batch_id, "success", rows=_job_rows(result)
         )
+        for prefix in ("market:", "stock:", "announcements:", "instrument:"):
+            await cache_delete(prefix)
         return True
     except TimeoutError:
         logger.error("%s 超时（%.0fs），等待下一轮", name, timeout)

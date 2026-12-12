@@ -4,6 +4,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db
+from app.core.cache import cached_json
 from app.etl.minute import fetch_and_store_minute
 from app.etl.sina import fetch_and_store_kline
 from app.mock_data import MOCK_ANNOUNCEMENTS, MOCK_TRADE_DATE
@@ -92,7 +93,11 @@ async def profile(
     symbol: str,
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    stored = await get_stock_profile_from_db(db, symbol)
+    stored = await cached_json(
+        f"stock:profile:{symbol.upper()}",
+        15,
+        lambda: get_stock_profile_from_db(db, symbol),
+    )
     if stored is None:
         raise HTTPException(
             status_code=404,
@@ -226,7 +231,13 @@ async def financial_history(
     periods: int = Query(default=8, ge=1, le=20),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    stored = await get_financial_history_from_db(db, symbol, periods=periods)
+    stored = await cached_json(
+        f"stock:financials-history:{symbol.upper()}:{periods}",
+        300,
+        lambda: get_financial_history_from_db(
+            db, symbol, periods=periods
+        ),
+    )
     if stored is None:
         raise HTTPException(
             status_code=404,

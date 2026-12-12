@@ -6,7 +6,7 @@
 
 - `backend/`：FastAPI + SQLAlchemy（异步）+ JWT 登录 + 积分额度 + PostgreSQL 行情/快照 + DeepSeek 解析 + SSE 对话
 - `frontend/`：Next.js 16 + React 19 + Tailwind + lightweight-charts K 线
-- `docs/`：技术方案设计文档（V1.24）
+- `docs/`：技术方案设计文档（V1.25）
 - `docker-compose.yml`：PostgreSQL 16 + Redis 7（本机已有 PostgreSQL 18 / Memurai，可直接用）
 
 > 本机已切到 PostgreSQL，并用新浪公开接口灌入 **5,224 只沪深股票** 的最新快照，
@@ -735,6 +735,37 @@ cd backend
 `/data` 页面新增“数据健康”面板，展示各数据集是否延迟、快照字段缺失和最近任务状态。
 data_flow 每次任务会写入 `data_sync_batches`，失败会写日志；每 30 分钟自动跑一次数据健康检查，
 配置 `ALERT_WEBHOOK_URL` 后可推送任务失败、数据异常和价格提醒触发告警。Prometheus 可抓取 `/api/metrics`。
+
+### 性能优化
+
+- 市场/榜单/行业/资金面/公告/个股档案接口接入 Redis JSON 缓存：
+  - 行情类 TTL 15–30 秒
+  - 财务/事件/品种类 TTL 30–300 秒
+  - Redis 不可用时自动退回进程内缓存
+- data_flow 任务成功后主动清理相关缓存，避免长时间脏读
+- 启用 GZip，榜单接口 18.5KB → 4.3KB
+- PostgreSQL 连接池可配置：`DB_POOL_SIZE`、`DB_MAX_OVERFLOW`、`DB_POOL_RECYCLE`
+- `/api/health` 暴露 `api_cache` 命中率
+
+压测脚本：
+
+```bash
+cd backend
+..\.venv\Scripts\python.exe scripts/bench_api.py --requests 30 --concurrency 10
+```
+
+本机缓存命中后（10 并发、每接口 30 次）：
+
+| 接口 | p50 | p95 |
+| --- | ---: | ---: |
+| overview | 15ms | 20ms |
+| rankings | 28ms | 35ms |
+| sectors | 14ms | 27ms |
+| industries | 30ms | 44ms |
+| capital | 19ms | 39ms |
+| announcements | 24ms | 38ms |
+
+这是本机结果，不代表生产容量；上线前应在目标机器上重新压测。
 
 ### 备份
 

@@ -7,6 +7,7 @@ os.environ.setdefault("JWT_SECRET", "test-secret-key-at-least-32-bytes-long!!")
 os.environ.setdefault("CORS_ORIGINS", "http://localhost:3000")
 os.environ.setdefault("RATE_LIMIT_ENABLED", "false")
 os.environ.setdefault("CSRF_ENABLED", "false")
+os.environ.setdefault("CACHE_ENABLED", "false")
 # 测试不调用外部 LLM，强制走规则兜底
 os.environ["LLM_API_KEY"] = ""
 

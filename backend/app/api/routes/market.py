@@ -2,6 +2,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_db
+from app.core.cache import cached_json
 from app.core.config import settings
 from app.services.market_data import (
     get_block_trades_from_db,
@@ -28,15 +29,18 @@ router = APIRouter(prefix="/market", tags=["market"])
 
 @router.get("/overview")
 async def overview(db: AsyncSession = Depends(get_db)) -> dict:
-    stored = await get_market_overview_from_db(db)
-    if stored is not None:
-        return stored
-    return get_market_overview()
+    async def load() -> dict:
+        stored = await get_market_overview_from_db(db)
+        return stored if stored is not None else get_market_overview()
+
+    return await cached_json("market:overview", 20, load)
 
 
 @router.get("/sectors")
 async def sectors(db: AsyncSession = Depends(get_db)) -> dict:
-    payload = await get_sector_overview_from_db(db)
+    payload = await cached_json(
+        "market:sectors", 30, lambda: get_sector_overview_from_db(db)
+    )
     if payload is None:
         raise HTTPException(
             status_code=409,
@@ -47,7 +51,9 @@ async def sectors(db: AsyncSession = Depends(get_db)) -> dict:
 
 @router.get("/industries")
 async def industries(db: AsyncSession = Depends(get_db)) -> dict:
-    payload = await get_industry_overview_from_db(db)
+    payload = await cached_json(
+        "market:industries", 30, lambda: get_industry_overview_from_db(db)
+    )
     if payload is None:
         raise HTTPException(
             status_code=409,
@@ -62,8 +68,12 @@ async def industry_fund_flow(
     limit: int = Query(default=60, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    payload = await get_industry_fund_flow_from_db(
-        db, flow_type=flow_type, limit=limit
+    payload = await cached_json(
+        f"market:industry-flow:{flow_type}:{limit}",
+        30,
+        lambda: get_industry_fund_flow_from_db(
+            db, flow_type=flow_type, limit=limit
+        ),
     )
     if payload is None:
         raise HTTPException(
@@ -75,7 +85,9 @@ async def industry_fund_flow(
 
 @router.get("/capital")
 async def capital(db: AsyncSession = Depends(get_db)) -> dict:
-    payload = await get_capital_overview_from_db(db)
+    payload = await cached_json(
+        "market:capital", 30, lambda: get_capital_overview_from_db(db)
+    )
     if payload is None:
         raise HTTPException(
             status_code=409,
@@ -89,7 +101,11 @@ async def dragon_tiger(
     limit: int = Query(default=30, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    payload = await get_dragon_tiger_from_db(db, limit=limit)
+    payload = await cached_json(
+        f"market:dragon-tiger:{limit}",
+        30,
+        lambda: get_dragon_tiger_from_db(db, limit=limit),
+    )
     if payload is None:
         raise HTTPException(
             status_code=409,
@@ -103,7 +119,11 @@ async def block_trades(
     limit: int = Query(default=30, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    payload = await get_block_trades_from_db(db, limit=limit)
+    payload = await cached_json(
+        f"market:block-trades:{limit}",
+        30,
+        lambda: get_block_trades_from_db(db, limit=limit),
+    )
     if payload is None:
         raise HTTPException(
             status_code=409,
@@ -117,7 +137,11 @@ async def shareholders(
     limit: int = Query(default=50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    payload = await get_shareholders_from_db(db, limit=limit)
+    payload = await cached_json(
+        f"market:shareholders:{limit}",
+        60,
+        lambda: get_shareholders_from_db(db, limit=limit),
+    )
     if payload is None:
         raise HTTPException(
             status_code=409,
@@ -131,7 +155,11 @@ async def dividends(
     limit: int = Query(default=30, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    payload = await get_dividends_from_db(db, limit=limit)
+    payload = await cached_json(
+        f"market:dividends:{limit}",
+        120,
+        lambda: get_dividends_from_db(db, limit=limit),
+    )
     if payload is None:
         raise HTTPException(
             status_code=409,
@@ -146,7 +174,11 @@ async def unlocks(
     limit: int = Query(default=50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    payload = await get_unlocks_from_db(db, days=days, limit=limit)
+    payload = await cached_json(
+        f"market:unlocks:{days}:{limit}",
+        300,
+        lambda: get_unlocks_from_db(db, days=days, limit=limit),
+    )
     if payload is None:
         raise HTTPException(
             status_code=409,
@@ -160,7 +192,11 @@ async def pledges(
     limit: int = Query(default=30, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    payload = await get_pledges_from_db(db, limit=limit)
+    payload = await cached_json(
+        f"market:pledges:{limit}",
+        120,
+        lambda: get_pledges_from_db(db, limit=limit),
+    )
     if payload is None:
         raise HTTPException(
             status_code=409,
@@ -175,7 +211,11 @@ async def etfs(
     fund_type: str | None = Query(default=None),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    payload = await get_etfs_from_db(db, limit=limit, fund_type=fund_type)
+    payload = await cached_json(
+        f"market:etfs:{limit}:{fund_type or 'all'}",
+        30,
+        lambda: get_etfs_from_db(db, limit=limit, fund_type=fund_type),
+    )
     if payload is None:
         raise HTTPException(
             status_code=409,
@@ -189,7 +229,11 @@ async def reits(
     limit: int = Query(default=50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    payload = await get_reits_from_db(db, limit=limit)
+    payload = await cached_json(
+        f"market:reits:{limit}",
+        30,
+        lambda: get_reits_from_db(db, limit=limit),
+    )
     if payload is None:
         raise HTTPException(
             status_code=409,
@@ -203,7 +247,11 @@ async def convertible_bonds(
     limit: int = Query(default=50, ge=1, le=200),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
-    payload = await get_convertible_bonds_from_db(db, limit=limit)
+    payload = await cached_json(
+        f"market:convertible-bonds:{limit}",
+        30,
+        lambda: get_convertible_bonds_from_db(db, limit=limit),
+    )
     if payload is None:
         raise HTTPException(
             status_code=409,
@@ -230,19 +278,25 @@ async def rankings(
         settings.ranking_default_exclude_st if exclude_st is None else exclude_st
     )
 
-    payload = await get_rankings_from_db(
-        db,
-        metric=metric,
-        mode=mode,
-        limit=effective_limit,
-        exclude_st=effective_exclude_st,
-    )
-    if payload is not None:
-        return payload
+    async def load() -> dict:
+        payload = await get_rankings_from_db(
+            db,
+            metric=metric,
+            mode=mode,
+            limit=effective_limit,
+            exclude_st=effective_exclude_st,
+        )
+        if payload is not None:
+            return payload
+        return get_rankings(
+            metric=metric,
+            mode=mode,
+            limit=effective_limit,
+            exclude_st=effective_exclude_st,
+        )
 
-    return get_rankings(
-        metric=metric,
-        mode=mode,
-        limit=effective_limit,
-        exclude_st=effective_exclude_st,
+    key = (
+        f"market:rankings:{metric}:{mode}:{effective_limit}:"
+        f"{int(effective_exclude_st)}"
     )
+    return await cached_json(key, 15, load)

@@ -14,6 +14,13 @@ engine_kwargs: dict = {"echo": False, "connect_args": connect_args}
 if settings.app_env.lower() == "test":
     # 测试里每个用例可能使用不同事件循环，禁用连接池避免跨 loop 复用
     engine_kwargs["poolclass"] = NullPool
+elif settings.database_url.startswith("postgresql"):
+    engine_kwargs.update(
+        pool_size=settings.db_pool_size,
+        max_overflow=settings.db_max_overflow,
+        pool_recycle=settings.db_pool_recycle,
+        pool_pre_ping=True,
+    )
 
 engine = create_async_engine(settings.database_url, **engine_kwargs)
 
