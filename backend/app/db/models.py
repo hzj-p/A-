@@ -634,6 +634,35 @@ class DragonTigerDetail(Base):
     )
 
 
+class DragonTigerSeat(Base):
+    """龙虎榜买卖席位：每个上榜股票保留买/卖前 5 个营业部。"""
+
+    __tablename__ = "dragon_tiger_seats"
+
+    seat_key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    symbol: Mapped[str] = mapped_column(String(16), index=True, nullable=False)
+    trade_date: Mapped[date] = mapped_column(Date, index=True, nullable=False)
+    side: Mapped[str] = mapped_column(String(8), nullable=False)
+    rank: Mapped[int] = mapped_column(Integer, nullable=False)
+    department: Mapped[str] = mapped_column(String(128), nullable=False)
+    buy_amount: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    sell_amount: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    net_amount: Mapped[Decimal | None] = mapped_column(
+        Numeric(20, 2), nullable=True
+    )
+    explanation: Mapped[str | None] = mapped_column(Text, nullable=True)
+    source: Mapped[str] = mapped_column(
+        String(16), default="eastmoney", nullable=False
+    )
+    fetched_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=utcnow, nullable=False
+    )
+
+
 class BlockTrade(Base):
     """大宗交易明细：同一股票同一天可能有多笔，用交易键去重。"""
 

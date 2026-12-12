@@ -6,7 +6,7 @@
 
 - `backend/`：FastAPI + SQLAlchemy（异步）+ JWT 登录 + 积分额度 + PostgreSQL 行情/快照 + DeepSeek 解析 + SSE 对话
 - `frontend/`：Next.js 16 + React 19 + Tailwind + lightweight-charts K 线
-- `docs/`：技术方案设计文档（V1.27）
+- `docs/`：技术方案设计文档（V1.28）
 - `docker-compose.yml`：PostgreSQL 16 + Redis 7（本机已有 PostgreSQL 18 / Memurai，可直接用）
 
 > 本机已切到 PostgreSQL，并用新浪公开接口灌入 **5,224 只沪深股票** 的最新快照，
@@ -116,7 +116,7 @@ API_BASE_URL=http://127.0.0.1:8002 npm run dev
 | 衍生指标 | 快照字段 | 5/20/60 日收益、振幅、量比、120 日高低、20 日均成交额 |
 | 融资融券 | `margin_details`、`GET /api/market/capital` | 个股融资余额、融券余额、融资净买入；每日收盘后同步 |
 | 北向资金 | `northbound_flows`、`northbound_holdings` | 北向成交额、南向净买入、个股北向持股市值与比例 |
-| 龙虎榜 | `dragon_tiger_details`、`GET /api/market/dragon-tiger` | 最新披露日上榜个股、买卖额、净额、上榜原因 |
+| 龙虎榜 | `dragon_tiger_details`、`dragon_tiger_seats`、`GET /api/market/dragon-tiger` | 最新披露日上榜个股、买卖额、净额、上榜原因、买卖前五席位 |
 | 大宗交易 | `block_trades`、`GET /api/market/block-trades` | 最近 60 个交易日逐笔成交、折溢价、买卖方 |
 | 股东户数 | `shareholder_counts`、`GET /api/market/shareholders` | 最近披露的股东户数、变化比例、户均市值 |
 | 市场事件页 | 前端 `/events` | 龙虎榜 / 大宗交易 / 股东户数 / 分红 / 解禁 / 质押切换查看 |
@@ -197,7 +197,7 @@ cd backend
 - **4,493 条融资融券明细**（2026-12-10）
 - **3,953 条北向持股**（2026-09-30 披露）
 - **60 个交易日的沪深港通成交数据**
-- **60 条龙虎榜记录**（2026-12-11）
+- **60 条龙虎榜记录、510 条买卖席位**（2026-12-11）
 - **4,255 笔大宗交易**（最近 60 个交易日）
 - **5,181 条股东户数**（最近披露）
 - **14,026 条分红送转方案**（最近两年）
@@ -245,6 +245,7 @@ PostgreSQL 数据目录：`D:\software\PostgreSQL\data`。
 | `northbound_flows` | 沪深港通每日成交 |
 | `northbound_holdings` | 北向持股披露 |
 | `dragon_tiger_details` | 龙虎榜个股汇总 |
+| `dragon_tiger_seats` | 龙虎榜买卖前五席位 |
 | `block_trades` | 大宗交易明细 |
 | `shareholder_counts` | 股东户数 |
 | `dividend_plans` | 分红送转方案 |
@@ -321,7 +322,7 @@ cd backend
 ..\.venv\Scripts\python.exe -m app.etl.events --block-days 120 --no-rebuild
 ```
 
-- 龙虎榜：最新披露日的上榜个股、买卖额、净额和上榜原因；
+- 龙虎榜：最新披露日的上榜个股、买卖额、净额、上榜原因，以及买卖前五营业部席位；
 - 大宗交易：最近 N 个交易日的逐笔成交、成交价、折溢价、买卖方；
 - 股东户数：每只股票最近一次披露的户数、较上期变化、户均市值；
 - 同步后只保留本地已有 A 股，自动过滤可转债等非股票标的。

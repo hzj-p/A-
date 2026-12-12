@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档名称 | A 股研究助手技术方案设计文档 |
-| 版本 | V1.27（评审稿） |
+| 版本 | V1.28（评审稿） |
 | 日期 | 2026-12-10 |
 | 依据 | 《A 股研究助手产品需求文档》V0.1（2026-12-09，共 6 页） |
 | 适用范围 | P0 首版；包含 P1/P2 的扩展点设计 |
@@ -1735,14 +1735,15 @@ data: {"trace_id":"...","elapsed_ms":1234,"snapshot_id":"..."}
 ### 9.15 市场事件
 
 - `GET /api/market/dragon-tiger`：最新披露日龙虎榜上榜个股、买卖额、净额、上榜原因；
+- 龙虎榜同时保存买卖前五营业部席位，个股档案返回 `dragon_tiger_seats`；
 - `GET /api/market/block-trades`：最新披露日大宗交易明细，按成交额倒序；
 - `GET /api/market/shareholders`：最近披露的股东户数、较上期变化、户均市值；
 - 个股档案增加 `dragon_tiger`（最近 10 条）、`block_trades`（最近 10 条）、`shareholder`（最近一次披露）；
 - 前端 `/events` 用标签切换三张表；个股页展示股东户数、近期龙虎榜和近期大宗交易；
 - 大宗交易折溢价入库为小数，展示时转换为百分比。
 
-新增表：`dragon_tiger_details`、`block_trades`、`shareholder_counts`；
-快照增加股东户数、户数变化比例和截止日，迁移 `0006_event_data`。
+新增表：`dragon_tiger_details`、`dragon_tiger_seats`、`block_trades`、`shareholder_counts`；
+快照增加股东户数、户数变化比例和截止日，迁移 `0006_event_data`、`0010_dragon_tiger_seats`。
 
 ### 9.16 分红、解禁与股权质押
 
@@ -2343,6 +2344,7 @@ data: {"code":"missing_data","message":"当日快照尚未就绪","trace_id":"..
 | 2026-12-12 | V1.25 | 市场/个股/公告接口接入 Redis 缓存和 GZip；数据库连接池可配置；新增 API 压测脚本和本机基准 |
 | 2026-12-12 | V1.26 | 新增用量与额度页；价格提醒支持浏览器系统通知；用量流水支持条数参数 |
 | 2026-12-12 | V1.27 | 财务趋势补充单季度营收/净利润和环比（QoQ） |
+| 2026-12-12 | V1.28 | 龙虎榜补充买卖前五席位，个股页展示买方/卖方营业部；新增 `0010_dragon_tiger_seats` 迁移 |
 
 ---
 

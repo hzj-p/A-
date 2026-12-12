@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.db.models import (
     BlockTrade,
     DragonTigerDetail,
+    DragonTigerSeat,
     Security,
     ShareholderCount,
     StockDailySnapshot,
@@ -116,6 +117,85 @@ async def sync_dragon_tiger(
         ["symbol", "trade_date"],
     )
     return {"date": latest.isoformat(), "rows": count}
+
+
+async def sync_dragon_tiger_seats(
+    db: AsyncSession,
+    trade_date: date,
+    symbols: set[str] | None = None,
+) -> dict[str, Any]:
+    symbols = symbols or await _local_symbols(db)
+    filter_text = f"(TRADE_DATE='{trade_date.isoformat()}')"
+    rows: list[dict[str, Any]] = []
+
+    async with httpx.AsyncClient(timeout=40, follow_redirects=True) as client:
+        client.headers.update(HEADERS)
+        for side, report, sort_column in (
+            ("buy", "RPT_BILLBOARD_DAILYDETAILSBUY", "BUY"),
+            ("sell", "RPT_BILLBOARD_DAILYDETAILSSELL", "SELL"),
+        ):
+            for page in range(1, 6):
+                result = await _get_page(
+                    client,
+                    report,
+                    page,
+                    columns=(
+                        "SECUCODE,TRADE_DATE,OPERATEDEPT_NAME,BUY,SELL,"
+                        "NET,EXPLANATION"
+                    ),
+                    filter_text=filter_text,
+                    sort_column=sort_column,
+                )
+                data = result.get("data") or []
+                if not data:
+                    break
+                for item in data:
+                    symbol = str(item.get("SECUCODE") or "").upper()
+                    if symbol not in symbols:
+                        continue
+                    rows.append({**item, "_side": side})
+                if len(data) < 500:
+                    break
+
+    grouped: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for item in rows:
+        symbol = str(item.get("SECUCODE") or "").upper()
+        grouped.setdefault((symbol, item["_side"]), []).append(item)
+
+    payload = []
+    for (symbol, side), items in grouped.items():
+        sort_key = "BUY" if side == "buy" else "SELL"
+        items.sort(
+            key=lambda item: float(item.get(sort_key) or 0), reverse=True
+        )
+        for rank, item in enumerate(items[:5], start=1):
+            department = str(item.get("OPERATEDEPT_NAME") or "")
+            raw_key = f"{symbol}|{trade_date}|{side}|{department}"
+            payload.append(
+                {
+                    "seat_key": hashlib.sha256(
+                        raw_key.encode()
+                    ).hexdigest()[:40],
+                    "symbol": symbol,
+                    "trade_date": trade_date,
+                    "side": side,
+                    "rank": rank,
+                    "department": department,
+                    "buy_amount": _dec(item.get("BUY")),
+                    "sell_amount": _dec(item.get("SELL")),
+                    "net_amount": _dec(item.get("NET")),
+                    "explanation": item.get("EXPLANATION"),
+                    "source": "eastmoney",
+                }
+            )
+
+    count = await upsert_rows(
+        db,
+        DragonTigerSeat,
+        _dedupe(payload, ("seat_key",)),
+        ["seat_key"],
+    )
+    return {"date": trade_date.isoformat(), "rows": count}
 
 
 def _block_trade_key(item: dict[str, Any]) -> str:
@@ -268,6 +348,11 @@ async def sync_shareholders(
 async def sync_events(db: AsyncSession, block_days: int = 60) -> dict[str, Any]:
     symbols = await _local_symbols(db)
     dragon = await sync_dragon_tiger(db, symbols)
+    seats = {"rows": 0}
+    if dragon["date"]:
+        seats = await sync_dragon_tiger_seats(
+            db, date.fromisoformat(dragon["date"]), symbols
+        )
     blocks = await sync_block_trades(
         db, days=block_days, symbols=symbols
     )
@@ -282,6 +367,7 @@ async def sync_events(db: AsyncSession, block_days: int = 60) -> dict[str, Any]:
 
     return {
         "dragon_tiger": dragon,
+        "dragon_tiger_seats": seats,
         "block_trades": blocks,
         "shareholders": shareholders,
         "snapshot": snapshot_count,
@@ -298,6 +384,11 @@ async def main() -> None:
     async with SessionLocal() as db:
         symbols = await _local_symbols(db)
         dragon = await sync_dragon_tiger(db, symbols)
+        seats = {"rows": 0}
+        if dragon["date"]:
+            seats = await sync_dragon_tiger_seats(
+                db, date.fromisoformat(dragon["date"]), symbols
+            )
         blocks = await sync_block_trades(
             db, days=args.block_days, symbols=symbols
         )
@@ -314,6 +405,7 @@ async def main() -> None:
         print(
             {
                 "dragon_tiger": dragon,
+                "dragon_tiger_seats": seats,
                 "block_trades": blocks,
                 "shareholders": shareholders,
                 "snapshot": snapshot_count,

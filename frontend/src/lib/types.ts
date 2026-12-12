@@ -283,6 +283,15 @@ export interface StockProfile extends StockRow {
     pct_chg: number | null;
     explanation: string | null;
   }>;
+  dragon_tiger_seats: Array<{
+    trade_date: string;
+    side: "buy" | "sell";
+    rank: number;
+    department: string;
+    buy_amount: number | null;
+    sell_amount: number | null;
+    net_amount: number | null;
+  }>;
   block_trades: Array<{
     trade_date: string;
     deal_price: number | null;

@@ -642,6 +642,56 @@ export default function StockDetailClient() {
               </div>
             </section>
 
+            {stock.dragon_tiger_seats.length > 0 ? (
+              <section className="rounded-3xl border border-slate-200/80 bg-white/90 p-5 shadow-sm backdrop-blur">
+                <div className="flex items-center justify-between">
+                  <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+                    <Flame size={16} className="text-orange-500" />
+                    龙虎榜席位
+                  </h2>
+                  <span className="text-xs text-slate-400">
+                    {stock.dragon_tiger_seats[0].trade_date}
+                  </span>
+                </div>
+                <div className="mt-3 grid gap-4 lg:grid-cols-2">
+                  {(["buy", "sell"] as const).map((side) => (
+                    <div key={side}>
+                      <div className="mb-2 text-xs font-medium text-slate-500">
+                        {side === "buy" ? "买入前五" : "卖出前五"}
+                      </div>
+                      <div className="space-y-1">
+                        {stock.dragon_tiger_seats
+                          .filter((item) => item.side === side)
+                          .map((item) => (
+                            <div
+                              key={`${side}-${item.rank}`}
+                              className="flex items-center justify-between gap-3 rounded-lg bg-slate-50 px-3 py-1.5 text-xs"
+                            >
+                              <span className="min-w-0 truncate text-slate-600">
+                                {item.rank}. {item.department}
+                              </span>
+                              <span
+                                className={`shrink-0 tabular-nums ${
+                                  side === "buy"
+                                    ? "text-red-600"
+                                    : "text-emerald-600"
+                                }`}
+                              >
+                                {formatMoney(
+                                  side === "buy"
+                                    ? item.buy_amount
+                                    : item.sell_amount,
+                                )}
+                              </span>
+                            </div>
+                          ))}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            ) : null}
+
             <section className="grid gap-4 lg:grid-cols-3">
               <div className="rounded-3xl border border-slate-200/80 bg-white/90 p-5 shadow-sm backdrop-blur">
                 <h2 className="flex items-center gap-2 text-sm font-semibold text-slate-900">

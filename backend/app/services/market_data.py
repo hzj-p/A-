@@ -22,6 +22,7 @@ from app.db.models import (
     DailyQuote,
     DividendPlan,
     DragonTigerDetail,
+    DragonTigerSeat,
     EtfSnapshot,
     FinancialReport,
     IndexQuote,
@@ -1343,6 +1344,23 @@ async def get_stock_profile_from_db(
             .limit(10)
         )
     ).all()
+    seat_date = await db.scalar(
+        select(func.max(DragonTigerSeat.trade_date)).where(
+            DragonTigerSeat.symbol == stock["symbol"]
+        )
+    )
+    dragon_tiger_seats = []
+    if seat_date is not None:
+        dragon_tiger_seats = (
+            await db.scalars(
+                select(DragonTigerSeat)
+                .where(
+                    DragonTigerSeat.symbol == stock["symbol"],
+                    DragonTigerSeat.trade_date == seat_date,
+                )
+                .order_by(DragonTigerSeat.side, DragonTigerSeat.rank)
+            )
+        ).all()
     block_trades = (
         await db.scalars(
             select(BlockTrade)
@@ -1450,6 +1468,18 @@ async def get_stock_profile_from_db(
                 "explanation": row.explanation,
             }
             for row in dragon_tiger
+        ],
+        "dragon_tiger_seats": [
+            {
+                "trade_date": row.trade_date.isoformat(),
+                "side": row.side,
+                "rank": row.rank,
+                "department": row.department,
+                "buy_amount": _float(row.buy_amount),
+                "sell_amount": _float(row.sell_amount),
+                "net_amount": _float(row.net_amount),
+            }
+            for row in dragon_tiger_seats
         ],
         "block_trades": [
             {
