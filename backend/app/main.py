@@ -2,6 +2,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from app.api.routes import (
     account,
@@ -16,6 +17,9 @@ from app.api.routes import (
     usage,
 )
 from app.core.config import settings
+from app.core.csrf import CSRFMiddleware
+from app.core.middleware import SecurityHeadersMiddleware
+from app.core.rate_limit import RateLimitMiddleware
 from app.db.seed import seed_plans
 from app.db.session import SessionLocal, init_db
 
@@ -36,12 +40,18 @@ app = FastAPI(
 )
 
 app.add_middleware(
+    TrustedHostMiddleware, allowed_hosts=settings.trusted_host_list
+)
+app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_origin_list,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+app.add_middleware(RateLimitMiddleware)
+app.add_middleware(CSRFMiddleware)
+app.add_middleware(SecurityHeadersMiddleware)
 
 for module in (
     health,

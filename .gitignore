@@ -26,3 +26,7 @@ backend/.env
 
 # 临时文件
 *.log
+
+# 数据库备份
+backend/backups/
+backups/

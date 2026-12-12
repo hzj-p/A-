@@ -6,7 +6,7 @@
 
 - `backend/`：FastAPI + SQLAlchemy（异步）+ JWT 登录 + 积分额度 + PostgreSQL 行情/快照 + DeepSeek 解析 + SSE 对话
 - `frontend/`：Next.js 16 + React 19 + Tailwind + lightweight-charts K 线
-- `docs/`：技术方案设计文档（V1.19）
+- `docs/`：技术方案设计文档（V1.20）
 - `docker-compose.yml`：PostgreSQL 16 + Redis 7（本机已有 PostgreSQL 18 / Memurai，可直接用）
 
 > 本机已切到 PostgreSQL，并用新浪公开接口灌入 **5,224 只沪深股票** 的最新快照，
@@ -129,7 +129,9 @@ API_BASE_URL=http://127.0.0.1:8002 npm run dev
 | 交易品种页 | 前端 `/instruments` | ETF / REITs / 可转债切换查看 |
 | 行业资金流 | `industry_fund_flows`、`GET /api/market/industry-fund-flow` | 48 个传统行业 + 154 个细分行业的净流入、净占比、领涨股 |
 | 常驻数据流 | `python -m app.etl.data_flow` | 盘中定时刷新全市场、收盘建日终快照、定时公告、每周财务；带进程锁和滚动日志 |
-| 健康检查 | `GET /api/health` | 检查数据库与模型配置 |
+| 健康检查 | `GET /api/health`、`/api/health/ready` | 检查数据库、模型配置；核心数据异常时 readiness 返回 503 |
+| 数据健康 | `GET /api/health/data`、`python -m app.etl.healthcheck` | 各数据集新鲜度、行数、字段覆盖、最近任务 |
+| 生产安全 | 中间件 | CSRF、Redis 限流、安全响应头、TrustedHost；生产环境禁用固定验证码 |
 | 开发登录 | `POST /api/auth/login` | 手机号 + 固定验证码；写 HttpOnly Cookie |
 | 当前用户/额度 | `GET /api/auth/me`、`GET /api/usage/summary` | 返回套餐、今日/本月剩余积分 |
 | 对话 | `POST /api/chat` | 登录 + 扣 1 积分；SSE 返回 status/plan/table/citations/delta/done |
@@ -692,6 +694,71 @@ K 线图交互：
 原始表负责“可追溯”，快照负责“查得快”，聚合接口负责“页面只请求一次”。
 新增指标（5/20/60 日收益、振幅、量比、120 日高低）由日线在快照构建时计算，不再额外抓数据。
 行业来自东方财富公司基本信息，每周同步；盘中价格仍由新浪批量报价刷新。
+
+## 生产化
+
+### 安全配置
+
+生产环境至少设置：
+
+```env
+APP_ENV=prod
+JWT_SECRET=至少32字节的随机字符串
+CORS_ORIGINS=https://你的域名
+TRUSTED_HOSTS=你的域名,localhost
+CSRF_ENABLED=true
+RATE_LIMIT_ENABLED=true
+REDIS_URL=redis://127.0.0.1:6379/0
+```
+
+- Cookie 登录使用双提交 CSRF：登录下发 `csrf_token`，前端在 POST/PATCH/DELETE 带 `X-CSRF-Token`；
+- 限流优先用 Redis，多 worker 一致；Redis 不可用时退回单进程内存；
+- 生产环境未接短信服务商时，登录接口返回 501，不会使用固定验证码；
+- 安全响应头：`X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、HSTS（生产）。
+
+### 健康检查
+
+```bash
+curl http://127.0.0.1:8001/api/health
+curl http://127.0.0.1:8001/api/health/ready   # 数据库 + 核心数据异常时 503
+curl http://127.0.0.1:8001/api/health/data    # 各数据集新鲜度、行数、最近任务
+
+cd backend
+..\.venv\Scripts\python.exe -m app.etl.healthcheck
+..\.venv\Scripts\python.exe -m app.etl.healthcheck --strict
+```
+
+`/data` 页面新增“数据健康”面板，展示各数据集是否延迟、快照字段缺失和最近任务状态。
+data_flow 每次任务会写入 `data_sync_batches`，失败会写日志；配置 `ALERT_WEBHOOK_URL` 后可推送告警。
+
+### 备份
+
+```bash
+cd backend
+..\.venv\Scripts\python.exe -m app.ops.backup
+..\.venv\Scripts\python.exe -m app.ops.backup --keep-days 14
+```
+
+默认写入 `backend/backups/`，PostgreSQL 使用 `pg_dump -Fc`，保留 7 天。
+开机任务脚本：`backend/scripts/run_backup.cmd`、`backend/scripts/install_backup_task.ps1`（每天 02:00）。
+
+### Docker 部署
+
+```bash
+# 在项目根目录创建 .env，设置 POSTGRES_PASSWORD 和 JWT_SECRET
+docker compose -f docker-compose.prod.yml up -d --build
+```
+
+包含 PostgreSQL、Redis、API、data_flow 调度器、Next.js standalone 前端。
+API：`http://服务器:8001`，前端：`http://服务器:3000`。
+
+### CI
+
+`.github/workflows/ci.yml` 在 push/PR 时执行：
+
+- Ruff + Pytest；
+- 临时 PostgreSQL 上执行 `alembic upgrade head` 和 `alembic check`；
+- 前端 TypeScript + `next build`。
 
 ## 测试
 

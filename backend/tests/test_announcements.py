@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from sqlalchemy import select
@@ -26,7 +26,7 @@ async def _seed() -> None:
                 symbol="600519.SH",
                 title="关于回购公司股份的进展公告",
                 announce_time=datetime(
-                    2026, 12, 10, 10, 0, tzinfo=timezone.utc
+                    2026, 12, 10, 10, 0, tzinfo=UTC
                 ),
                 source="cninfo",
                 source_url="https://static.cninfo.com.cn/test-ann-1.pdf",
@@ -35,7 +35,7 @@ async def _seed() -> None:
                 symbol="000001.SZ",
                 title="关于股东减持计划的公告",
                 announce_time=datetime(
-                    2026, 12, 9, 10, 0, tzinfo=timezone.utc
+                    2026, 12, 9, 10, 0, tzinfo=UTC
                 ),
                 source="cninfo",
                 source_url="https://static.cninfo.com.cn/test-ann-2.pdf",

@@ -187,13 +187,13 @@ async def compare_stocks_from_db(
             if quote.close is not None
         }
         factor_by_date = {
-            quote.trade_date: (quote.adj_factor or Decimal("1"))
+            quote.trade_date: (quote.adj_factor or Decimal(1))
             for quote in series
         }
-        latest_factor = factor_by_date.get(series[-1].trade_date) or Decimal("1")
+        latest_factor = factor_by_date.get(series[-1].trade_date) or Decimal(1)
         adjusted: dict[date, Decimal] = {}
         for trade_date, close in close_by_date.items():
-            factor = factor_by_date.get(trade_date) or Decimal("1")
+            factor = factor_by_date.get(trade_date) or Decimal(1)
             if adjust == "qfq" and latest_factor != 0:
                 adjusted[trade_date] = close * factor / latest_factor
             elif adjust == "hfq":

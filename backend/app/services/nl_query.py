@@ -247,7 +247,7 @@ def _cache_key(
         else ""
     )
     digest = hashlib.sha256(
-        f"{text}|{previous}".encode("utf-8")
+        f"{text}|{previous}".encode()
     ).hexdigest()
     return f"plan:v1:{latest_date}:{digest}"
 

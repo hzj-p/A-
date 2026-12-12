@@ -36,6 +36,11 @@ from app.etl.snapshot import (
     carry_forward_daily_basic,
     refresh_snapshot_intraday,
 )
+from app.services.ops import (
+    notify_ops,
+    record_batch_finish,
+    record_batch_start,
+)
 
 CHINA_TZ = timezone(timedelta(hours=8))
 LOCK_KEY = 918273645
@@ -84,13 +89,25 @@ async def _rollback(db) -> None:
         logger.exception("回滚事务失败")
 
 
+def _job_rows(result) -> int:
+    if isinstance(result, int):
+        return result
+    if not isinstance(result, dict):
+        return 0
+    return sum(
+        value for value in result.values() if isinstance(value, int)
+    )
+
+
 async def run_job(
     name: str,
     awaitable,
     db=None,
     timeout: float = 300,
+    dataset: str | None = None,
 ) -> bool:
     started = datetime.now(CHINA_TZ)
+    batch_id = await record_batch_start(dataset or name)
     try:
         result = await asyncio.wait_for(awaitable, timeout=timeout)
         logger.info(
@@ -99,14 +116,35 @@ async def run_job(
             (datetime.now(CHINA_TZ) - started).total_seconds(),
             result,
         )
+        await record_batch_finish(
+            batch_id, "success", rows=_job_rows(result)
+        )
         return True
     except TimeoutError:
         logger.error("%s 超时（%.0fs），等待下一轮", name, timeout)
         await _rollback(db)
+        await record_batch_finish(
+            batch_id, "failed", error=f"timeout {timeout:.0f}s"
+        )
+        await notify_ops(
+            "error",
+            f"{name} 超时",
+            f"任务超过 {timeout:.0f} 秒未完成",
+            {"job": name, "timeout": timeout},
+        )
         return False
-    except Exception:
+    except Exception as exc:
         logger.exception("%s 失败", name)
         await _rollback(db)
+        await record_batch_finish(
+            batch_id, "failed", error=repr(exc)
+        )
+        await notify_ops(
+            "error",
+            f"{name} 失败",
+            repr(exc),
+            {"job": name},
+        )
         return False
 
 

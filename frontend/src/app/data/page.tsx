@@ -1,6 +1,6 @@
 "use client";
 
-import { Database, Table2 } from "lucide-react";
+import { Activity, Database, Table2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import AppShell from "@/components/AppShell";
@@ -16,6 +16,35 @@ interface DataStatus {
   latest_quote_date: string | null;
   latest_snapshot_date: string | null;
   latest_intraday_date: string | null;
+}
+
+interface DataHealth {
+  status: "ok" | "warning" | "error";
+  generated_at: string;
+  datasets: Array<{
+    key: string;
+    label: string;
+    latest: string | null;
+    age_days: number | null;
+    threshold_days: number;
+    rows: number;
+    status: "ok" | "warning" | "error";
+    core: boolean;
+  }>;
+  coverage: {
+    trade_date: string;
+    total: number;
+    missing: Record<string, number>;
+  } | null;
+  jobs: Array<{
+    id: string;
+    dataset: string;
+    status: string;
+    rows: number;
+    error: string | null;
+    started_at: string | null;
+    finished_at: string | null;
+  }>;
 }
 
 const TABLE_LABELS: Record<string, string> = {
@@ -45,6 +74,7 @@ const TABLE_LABELS: Record<string, string> = {
 
 export default function DataPage() {
   const [status, setStatus] = useState<DataStatus | null>(null);
+  const [health, setHealth] = useState<DataHealth | null>(null);
   const [ranking, setRanking] = useState<RankingResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -58,6 +88,11 @@ export default function DataPage() {
       .then(setRanking)
       .catch((err) =>
         setError(err instanceof Error ? err.message : "榜单加载失败"),
+      );
+    apiGet<DataHealth>("/api/health/data")
+      .then(setHealth)
+      .catch((err) =>
+        setError(err instanceof Error ? err.message : "数据健康检查失败"),
       );
   }, []);
 
@@ -137,6 +172,133 @@ export default function DataPage() {
             命令行查看：<code>python -m app.etl.status</code>；
             接口：<code>GET /api/market/data-status</code>。
           </p>
+        </section>
+
+        <section className="rounded-3xl border border-slate-200/80 bg-white/90 p-5 shadow-sm backdrop-blur">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h2 className="flex items-center gap-2 text-base font-semibold text-slate-900">
+              <Activity size={16} className="text-blue-600" />
+              数据健康
+            </h2>
+            {health ? (
+              <span
+                className={`rounded-full px-3 py-1 text-xs font-medium ${
+                  health.status === "ok"
+                    ? "bg-emerald-50 text-emerald-600"
+                    : health.status === "warning"
+                      ? "bg-amber-50 text-amber-600"
+                      : "bg-red-50 text-red-600"
+                }`}
+              >
+                {health.status === "ok"
+                  ? "正常"
+                  : health.status === "warning"
+                    ? "有延迟"
+                    : "异常"}
+              </span>
+            ) : null}
+          </div>
+
+          {health ? (
+            <>
+              {health.coverage ? (
+                <p className="mt-3 text-xs text-slate-500">
+                  最新快照 {health.coverage.trade_date} ·{" "}
+                  {health.coverage.total.toLocaleString("zh-CN")} 只 · 缺失
+                  收盘价 {health.coverage.missing.close} · 行业{" "}
+                  {health.coverage.missing.industry} · PE{" "}
+                  {health.coverage.missing.pe_ttm}
+                </p>
+              ) : null}
+              <div className="mt-4 overflow-x-auto">
+                <table className="min-w-full text-xs">
+                  <thead className="text-left text-slate-400">
+                    <tr>
+                      <th className="px-3 py-2 font-medium">数据集</th>
+                      <th className="px-3 py-2 text-right font-medium">行数</th>
+                      <th className="px-3 py-2 font-medium">最新日期</th>
+                      <th className="px-3 py-2 text-right font-medium">延迟</th>
+                      <th className="px-3 py-2 text-right font-medium">状态</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {health.datasets.map((item) => (
+                      <tr key={item.key}>
+                        <td className="px-3 py-2 text-slate-700">
+                          {item.label}
+                          {item.core ? (
+                            <span className="ml-1 text-[10px] text-blue-500">
+                              核心
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums text-slate-600">
+                          {item.rows.toLocaleString("zh-CN")}
+                        </td>
+                        <td className="px-3 py-2 text-slate-500">
+                          {item.latest ?? "—"}
+                        </td>
+                        <td className="px-3 py-2 text-right tabular-nums text-slate-500">
+                          {item.age_days == null ? "—" : `${item.age_days} 天`}
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[10px] ${
+                              item.status === "ok"
+                                ? "bg-emerald-50 text-emerald-600"
+                                : item.status === "warning"
+                                  ? "bg-amber-50 text-amber-600"
+                                  : "bg-red-50 text-red-600"
+                            }`}
+                          >
+                            {item.status === "ok"
+                              ? "正常"
+                              : item.status === "warning"
+                                ? "延迟"
+                                : "异常"}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              <div className="mt-4 border-t border-slate-100 pt-3">
+                <div className="mb-2 text-xs font-medium text-slate-500">
+                  最近任务
+                </div>
+                <div className="space-y-1 text-xs">
+                  {health.jobs.slice(0, 8).map((job) => (
+                    <div
+                      key={job.id}
+                      className="flex items-center justify-between gap-3"
+                    >
+                      <span className="truncate text-slate-600">
+                        {job.dataset}
+                      </span>
+                      <span
+                        className={
+                          job.status === "success"
+                            ? "text-emerald-600"
+                            : job.status === "running"
+                              ? "text-blue-500"
+                              : "text-red-600"
+                        }
+                      >
+                        {job.status}
+                      </span>
+                      <span className="w-16 text-right text-slate-400">
+                        {job.rows} 行
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </>
+          ) : (
+            <p className="mt-3 text-sm text-slate-400">健康检查加载中…</p>
+          )}
         </section>
 
         <section className="space-y-2">

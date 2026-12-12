@@ -40,9 +40,35 @@ class Settings(BaseSettings):
     export_enabled: bool = True
     max_export_rows: int = 10000
 
+    rate_limit_enabled: bool = True
+    rate_limit_login_per_minute: int = 10
+    rate_limit_chat_per_minute: int = 30
+    rate_limit_export_per_minute: int = 10
+    rate_limit_default_per_minute: int = 240
+    trust_proxy_headers: bool = False
+
+    csrf_enabled: bool = True
+    csrf_cookie_name: str = "csrf_token"
+    csrf_header_name: str = "X-CSRF-Token"
+
+    trusted_hosts: str = "*"
+    alert_webhook_url: str = ""
+    alert_webhook_timeout: int = 10
+    backup_dir: str = "backups"
+    backup_keep_days: int = 7
+    pg_dump_bin: str = "pg_dump"
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [item.strip() for item in self.cors_origins.split(",") if item.strip()]
+
+    @property
+    def trusted_host_list(self) -> list[str]:
+        return [
+            item.strip()
+            for item in self.trusted_hosts.split(",")
+            if item.strip()
+        ] or ["*"]
 
     @property
     def is_dev(self) -> bool:

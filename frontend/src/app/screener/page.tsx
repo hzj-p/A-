@@ -14,7 +14,7 @@ import { useEffect, useState } from "react";
 
 import AppShell from "@/components/AppShell";
 import StockTable from "@/components/StockTable";
-import { apiGet, apiPost } from "@/lib/api";
+import { apiGet, apiPost, csrfHeaders } from "@/lib/api";
 import type { ScreenerField, StockRow } from "@/lib/types";
 
 interface QueryResponse {
@@ -181,7 +181,10 @@ export default function ScreenerPage() {
       const response = await fetch("/api/screener/export", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...csrfHeaders(),
+        },
         body: JSON.stringify({ dsl: lastDsl }),
       });
       if (!response.ok) {

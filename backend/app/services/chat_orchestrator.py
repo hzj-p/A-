@@ -23,7 +23,7 @@ from app.services.market_data import (
     query_screener_from_db,
     search_announcements_from_db,
 )
-from app.services.nl_query import QueryParseError, parse_query
+from app.services.nl_query import parse_query
 from app.services.ranking import find_stock, get_market_overview, get_rankings
 
 CHINA_TZ = timezone(timedelta(hours=8))

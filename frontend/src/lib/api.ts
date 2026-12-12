@@ -34,6 +34,14 @@ async function handle<T>(response: Response): Promise<T> {
   return (await response.json()) as T;
 }
 
+export function csrfHeaders(): Record<string, string> {
+  if (typeof document === "undefined") return {};
+  const match = document.cookie.match(
+    /(?:^|;\s*)csrf_token=([^;]+)/,
+  );
+  return match ? { "X-CSRF-Token": decodeURIComponent(match[1]) } : {};
+}
+
 export async function apiGet<T>(path: string): Promise<T> {
   const response = await fetch(path, {
     credentials: "include",
@@ -46,7 +54,7 @@ export async function apiPost<T>(path: string, body?: unknown): Promise<T> {
   const response = await fetch(path, {
     method: "POST",
     credentials: "include",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...csrfHeaders() },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   return handle<T>(response);
@@ -56,7 +64,7 @@ export async function apiPatch<T>(path: string, body: unknown): Promise<T> {
   const response = await fetch(path, {
     method: "PATCH",
     credentials: "include",
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", ...csrfHeaders() },
     body: JSON.stringify(body),
   });
   return handle<T>(response);
@@ -66,6 +74,7 @@ export async function apiDelete<T>(path: string): Promise<T> {
   const response = await fetch(path, {
     method: "DELETE",
     credentials: "include",
+    headers: { ...csrfHeaders() },
   });
   return handle<T>(response);
 }

@@ -1,4 +1,4 @@
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import pytest
 from sqlalchemy import delete
@@ -70,7 +70,7 @@ async def test_alert_crud_and_trigger(client):
             IntradaySnapshot(
                 trade_date=date(2026, 12, 10),
                 symbol="600519.SH",
-                price_time=datetime(2026, 12, 10, 10, 0, tzinfo=timezone.utc),
+                price_time=datetime(2026, 12, 10, 10, 0, tzinfo=UTC),
                 latest_price=150,
                 pre_close=140,
                 pct_chg=7.14,

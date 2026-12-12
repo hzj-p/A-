@@ -5,7 +5,6 @@ Revises: 0001_baseline
 """
 
 from alembic import op
-
 from app.db.models import IndexQuote
 
 revision = "0002_index_quotes"

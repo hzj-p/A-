@@ -12,7 +12,8 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-from datetime import datetime, time as dtime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
+from datetime import time as dtime
 from decimal import Decimal
 
 from sqlalchemy import func, select

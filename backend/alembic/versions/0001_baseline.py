@@ -5,7 +5,6 @@
 """
 
 from alembic import op
-
 from app.db import models  # noqa: F401
 from app.db.base import Base
 

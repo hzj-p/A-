@@ -14,6 +14,7 @@ dependencies = [
     "asyncpg>=0.30",
     "pyjwt>=2.9",
     "httpx>=0.28",
+    "redis>=5.0",
 ]
 
 [project.optional-dependencies]
@@ -29,6 +30,10 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.packages.find]
 include = ["app*"]
+
+[tool.ruff.lint]
+# FastAPI 的 Depends/Query 作为默认值是框架约定；ETL 需要兜底捕获外部数据源异常。
+ignore = ["B008", "BLE001", "SIM117", "S110"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"

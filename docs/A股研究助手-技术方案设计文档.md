@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档名称 | A 股研究助手技术方案设计文档 |
-| 版本 | V1.19（评审稿） |
+| 版本 | V1.20（评审稿） |
 | 日期 | 2026-12-10 |
 | 依据 | 《A 股研究助手产品需求文档》V0.1（2026-12-09，共 6 页） |
 | 适用范围 | P0 首版；包含 P1/P2 的扩展点设计 |
@@ -2026,6 +2026,39 @@ flowchart TB
 
 所有开关服务端校验；前端只做展示，不作为权限依据。
 
+### 12.6 生产安全基线（V1.20 已实现）
+
+| 能力 | 实现 |
+| --- | --- |
+| CSRF | 登录下发非 HttpOnly `csrf_token`，Cookie 登录的 POST/PATCH/DELETE 校验 `X-CSRF-Token`；Bearer 客户端豁免 |
+| 限流 | Redis 固定窗口，登录 10/min、对话 30/min、导出 10/min、默认 240/min；Redis 不可用退回进程内 |
+| 安全响应头 | `X-Content-Type-Options`、`X-Frame-Options`、`Referrer-Policy`、`Permissions-Policy`、生产 HSTS |
+| Host 校验 | `TRUSTED_HOSTS` 可配置，生产不允许 `*` |
+| 登录 | 生产未接短信服务商返回 501，不使用固定验证码；JWT Cookie 生产环境 Secure |
+| 依赖 | `redis>=5`，生产必须配置 Redis |
+
+### 12.7 可观测性（V1.20 已实现）
+
+- `GET /api/health`：数据库、模型、plan cache；
+- `GET /api/health/ready`：数据库和核心数据异常时返回 503；
+- `GET /api/health/data`：各数据集最新日期、延迟天数、行数、阈值、快照字段覆盖、最近任务；
+- `python -m app.etl.healthcheck [--strict]`：命令行检查，异常退出码非零，可接 cron/监控；
+- data_flow 每个任务写入 `data_sync_batches`（running/success/failed、行数、错误、起止时间）；
+- `ALERT_WEBHOOK_URL` 配置后，任务失败和数据健康异常推送 JSON Webhook。
+
+### 12.8 备份（V1.20 已实现）
+
+- `python -m app.ops.backup`：PostgreSQL 使用 `pg_dump -Fc`，SQLite 直接复制；
+- 默认写入 `backups/`，保留 7 天，可用 `--dir`、`--keep-days` 调整；
+- Windows 计划任务脚本：`run_backup.cmd`、`install_backup_task.ps1`（每天 02:00）；
+- 恢复流程仍要求人工确认，避免误覆盖生产库。
+
+### 12.9 容器与 CI
+
+- `docker-compose.prod.yml`：PostgreSQL、Redis、API、data_flow、Next.js standalone 前端；
+- `backend/Dockerfile`、`frontend/Dockerfile`；
+- `.github/workflows/ci.yml`：Ruff、Pytest、临时 PostgreSQL 迁移检查、TypeScript、Next build。
+
 ---
 
 ## 13. 测试与验收
@@ -2264,6 +2297,7 @@ data: {"code":"missing_data","message":"当日快照尚未就绪","trace_id":"..
 | 2026-12-11 | V1.17 | 新增分红送转、限售解禁、股权质押 ETL；事件页扩展为六个标签，个股页增加公司行动卡片，快照/选股/对话支持股息率、质押比例和下次解禁占比 |
 | 2026-12-11 | V1.18 | 新增 ETF、公募 REITs、可转债行情与要素 ETL；新增交易品种页和接口；三类品种独立成表，不进入 A 股快照 |
 | 2026-12-11 | V1.19 | 新增行业资金流 ETL，保存传统行业与细分行业净流入；市场结构页增加资金流标签 |
+| 2026-12-12 | V1.20 | 生产化基线：CSRF、Redis 限流、安全响应头、TrustedHost；数据健康检查与任务批次；Webhook 告警；数据库备份；Docker Compose；CI 与迁移幂等修复 |
 
 ---
 

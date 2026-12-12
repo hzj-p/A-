@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user, get_db
 from app.core.config import settings
+from app.core.csrf import generate_csrf_token, set_csrf_cookie
 from app.core.security import create_access_token
 from app.db.models import User, utcnow
 from app.schemas.auth import LoginRequest, UserResponse
@@ -64,12 +65,14 @@ async def login(
         max_age=settings.access_token_expire_minutes * 60,
         path="/",
     )
+    set_csrf_cookie(response, generate_csrf_token())
     return UserResponse(user_id=user.id, phone=user.phone)
 
 
 @router.post("/logout")
 async def logout(response: Response) -> dict:
     response.delete_cookie("access_token", path="/")
+    response.delete_cookie(settings.csrf_cookie_name, path="/")
     return {"ok": True}
 
 

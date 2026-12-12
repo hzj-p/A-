@@ -11,6 +11,7 @@ export async function POST(request: NextRequest) {
     "authorization",
     "content-type",
     "accept",
+    "x-csrf-token",
   ]) {
     const value = request.headers.get(key);
     if (value) headers.set(key, value);

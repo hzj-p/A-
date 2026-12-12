@@ -21,7 +21,13 @@ import type { FormEvent } from "react";
 import AppShell from "@/components/AppShell";
 import MarkdownText from "@/components/MarkdownText";
 import StockTable from "@/components/StockTable";
-import { apiDelete, apiGet, apiPatch, ApiError } from "@/lib/api";
+import {
+  apiDelete,
+  apiGet,
+  apiPatch,
+  ApiError,
+  csrfHeaders,
+} from "@/lib/api";
 import { formatTime } from "@/lib/format";
 import type { Citation, MeResponse, Plan, StockRow } from "@/lib/types";
 
@@ -303,7 +309,10 @@ export default function ChatPage() {
       const response = await fetch("/api/chat", {
         method: "POST",
         credentials: "include",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...csrfHeaders(),
+        },
         body: JSON.stringify({ message: text, session_id: sessionId }),
       });
 

@@ -5,7 +5,6 @@ Revises: 0002_index_quotes
 """
 
 from alembic import op
-
 from app.db.models import PriceAlert
 
 revision = "0003_price_alerts"
