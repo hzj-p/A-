@@ -6,7 +6,7 @@
 
 - `backend/`：FastAPI + SQLAlchemy（异步）+ JWT 登录 + 积分额度 + PostgreSQL 行情/快照 + DeepSeek 解析 + SSE 对话
 - `frontend/`：Next.js 16 + React 19 + Tailwind + lightweight-charts K 线
-- `docs/`：技术方案设计文档（V1.26）
+- `docs/`：技术方案设计文档（V1.27）
 - `docker-compose.yml`：PostgreSQL 16 + Redis 7（本机已有 PostgreSQL 18 / Memurai，可直接用）
 
 > 本机已切到 PostgreSQL，并用新浪公开接口灌入 **5,224 只沪深股票** 的最新快照，
@@ -147,7 +147,7 @@ API_BASE_URL=http://127.0.0.1:8002 npm run dev
 | K 线图 | 个股页 | 日 K + 分钟 K，lightweight-charts 蜡烛图 + 成交量；日 K 支持前复权/后复权 |
 | 分钟行情 | `GET /api/stocks/{symbol}/kline?period=1m` | 1 分钟 K 线，按需拉取并缓存，页面每分钟自动刷新 |
 | 财务数据 | `GET /api/stocks/{symbol}/financials` | 报告期、披露时间、ROE、营收/净利润同比 |
-| 财务趋势 | `GET /api/stocks/{symbol}/financials/history` | 最近 8 个报告期营收、净利润、ROE 趋势图 |
+| 财务趋势 | `GET /api/stocks/{symbol}/financials/history` | 最近 8 个报告期营收、净利润、ROE、单季度环比 |
 | 品种详情 | 前端 `/instruments/{symbol}` | ETF/REITs/可转债详情 + 120 日 K 线 |
 | 公告 | `GET /api/stocks/{symbol}/announcements` | 巨潮公告标题、时间、原文链接 |
 | 公告搜索 | `GET /api/announcements/search` | 关键词/证券代码/日期范围检索，分页，原文链接 |

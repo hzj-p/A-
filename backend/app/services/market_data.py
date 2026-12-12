@@ -64,6 +64,14 @@ def _float(value: Decimal | None) -> float | None:
     return float(value) if value is not None else None
 
 
+def _pct_change(
+    current: Decimal | None, base: Decimal | None
+) -> Decimal | None:
+    if current is None or base is None or base == 0:
+        return None
+    return (current / base - Decimal(1)) * Decimal(100)
+
+
 def _adjusted_price(value: Decimal | None, ratio: Decimal) -> float | None:
     return float(value * ratio) if value is not None else None
 
@@ -1636,9 +1644,42 @@ async def get_financial_history_from_db(
         latest_by_period.setdefault(row.report_period, row)
     ordered = sorted(latest_by_period.values(), key=lambda row: row.report_period)
     ordered = ordered[-max(1, periods) :]
-    return {
-        "symbol": symbol.upper(),
-        "rows": [
+
+    by_type = {(row.report_period.year, row.report_type): row for row in ordered}
+    single: dict[date, tuple[Decimal | None, Decimal | None]] = {}
+    for row in ordered:
+        year = row.report_period.year
+        revenue = row.revenue
+        profit = row.net_profit
+        if row.report_type == "H1":
+            first = by_type.get((year, "Q1"))
+            revenue = revenue - first.revenue if first and first.revenue is not None and revenue is not None else None
+            profit = profit - first.net_profit if first and first.net_profit is not None and profit is not None else None
+        elif row.report_type == "Q3":
+            second = by_type.get((year, "H1"))
+            revenue = revenue - second.revenue if second and second.revenue is not None and revenue is not None else None
+            profit = profit - second.net_profit if second and second.net_profit is not None and profit is not None else None
+        elif row.report_type == "FY":
+            third = by_type.get((year, "Q3"))
+            revenue = revenue - third.revenue if third and third.revenue is not None and revenue is not None else None
+            profit = profit - third.net_profit if third and third.net_profit is not None and profit is not None else None
+        single[row.report_period] = (revenue, profit)
+
+    result_rows = []
+    previous_single: tuple[Decimal | None, Decimal | None] | None = None
+    for row in ordered:
+        current = single[row.report_period]
+        revenue_qoq = (
+            _pct_change(current[0], previous_single[0])
+            if previous_single and current[0] is not None and previous_single[0]
+            else None
+        )
+        profit_qoq = (
+            _pct_change(current[1], previous_single[1])
+            if previous_single and current[1] is not None and previous_single[1]
+            else None
+        )
+        result_rows.append(
             {
                 "report_period": row.report_period.isoformat(),
                 "report_type": row.report_type,
@@ -1647,13 +1688,18 @@ async def get_financial_history_from_db(
                 else None,
                 "revenue": _float(row.revenue),
                 "net_profit": _float(row.net_profit),
+                "single_revenue": _float(current[0]),
+                "single_net_profit": _float(current[1]),
                 "roe": _float(row.roe),
                 "revenue_yoy": _float(row.revenue_yoy),
                 "net_profit_yoy": _float(row.net_profit_yoy),
+                "revenue_qoq": _float(revenue_qoq),
+                "net_profit_qoq": _float(profit_qoq),
             }
-            for row in ordered
-        ],
-    }
+        )
+        previous_single = current
+
+    return {"symbol": symbol.upper(), "rows": result_rows}
 
 
 async def search_announcements_from_db(

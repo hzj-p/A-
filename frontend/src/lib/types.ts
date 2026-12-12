@@ -558,9 +558,13 @@ export interface FinancialHistory {
     announce_date: string | null;
     revenue: number | null;
     net_profit: number | null;
+    single_revenue: number | null;
+    single_net_profit: number | null;
     roe: number | null;
     revenue_yoy: number | null;
     net_profit_yoy: number | null;
+    revenue_qoq: number | null;
+    net_profit_qoq: number | null;
   }>;
 }
 

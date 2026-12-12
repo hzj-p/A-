@@ -417,8 +417,14 @@ export default function StockDetailClient() {
                     >
                       <div className="text-slate-400">{row.report_period}</div>
                       <div className="mt-1 text-slate-700">
-                        ROE{" "}
-                        {row.roe == null ? "—" : `${row.roe.toFixed(2)}%`}
+                        ROE {row.roe == null ? "—" : `${row.roe.toFixed(2)}%`}
+                      </div>
+                      <div
+                        className={`mt-0.5 text-[10px] ${pctColor(
+                          row.revenue_qoq,
+                        )}`}
+                      >
+                        营收环比 {formatPct(row.revenue_qoq)}
                       </div>
                     </div>
                   ))}
