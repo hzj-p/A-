@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -19,6 +19,7 @@ async def summary(
 
 @router.get("/ledger")
 async def ledger(
+    limit: int = Query(default=20, ge=1, le=100),
     user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict:
@@ -27,7 +28,7 @@ async def ledger(
             select(UsageLedger)
             .where(UsageLedger.user_id == user.id)
             .order_by(UsageLedger.id.desc())
-            .limit(20)
+            .limit(limit)
         )
     ).all()
     return {

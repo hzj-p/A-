@@ -6,7 +6,7 @@
 
 - `backend/`：FastAPI + SQLAlchemy（异步）+ JWT 登录 + 积分额度 + PostgreSQL 行情/快照 + DeepSeek 解析 + SSE 对话
 - `frontend/`：Next.js 16 + React 19 + Tailwind + lightweight-charts K 线
-- `docs/`：技术方案设计文档（V1.25）
+- `docs/`：技术方案设计文档（V1.26）
 - `docker-compose.yml`：PostgreSQL 16 + Redis 7（本机已有 PostgreSQL 18 / Memurai，可直接用）
 
 > 本机已切到 PostgreSQL，并用新浪公开接口灌入 **5,224 只沪深股票** 的最新快照，
@@ -154,7 +154,8 @@ API_BASE_URL=http://127.0.0.1:8002 npm run dev
 | 数据查看 | 前端 `/data`、`GET /api/market/data-status` | 表数量、最新日期、数据源、涨幅榜 |
 | 自选 | `GET/POST/DELETE /api/watchlists...` | 登录后添加/移除自选，显示最新价与涨跌幅 |
 | 保存问句 | `GET/POST/PATCH/DELETE /api/saved-queries...` | 保存条件、重跑最新快照、删除 |
-| 用量流水 | `GET /api/usage/ledger` | 最近 20 条积分流水 |
+| 用量流水 | `GET /api/usage/ledger`、前端 `/usage` | 套餐、剩余额度、模型 token/积分/成本流水 |
+| 浏览器通知 | 前端 `/alerts` | 开启后新价格提醒触发时弹出系统通知 |
 
 ## 对话历史
 

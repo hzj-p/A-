@@ -2,7 +2,7 @@
 
 import { Bell, Plus, Power, Trash2 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import AppShell from "@/components/AppShell";
 import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api";
@@ -32,12 +32,39 @@ export default function AlertsPage() {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  const [permission, setPermission] = useState<string>(
+    typeof Notification === "undefined" ? "unsupported" : Notification.permission,
+  );
+  const initializedRef = useRef(false);
+  const seenTriggeredRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
     let active = true;
     apiGet<{ items: PriceAlertItem[] }>("/api/alerts")
       .then((data) => {
-        if (active) setAlerts(data.items);
+        if (!active) return;
+        for (const item of data.items) {
+          if (
+            item.triggered_at &&
+            !seenTriggeredRef.current.has(item.id)
+          ) {
+            seenTriggeredRef.current.add(item.id);
+            if (
+              initializedRef.current &&
+              typeof Notification !== "undefined" &&
+              Notification.permission === "granted"
+            ) {
+              new Notification(`提醒触发：${item.name}`, {
+                body: `${conditionLabel(item.condition)} ${item.threshold}${
+                  item.condition.startsWith("pct") ? "%" : " 元"
+                }`,
+                tag: `alert-${item.id}`,
+              });
+            }
+          }
+        }
+        initializedRef.current = true;
+        setAlerts(data.items);
       })
       .catch((err) => {
         if (active) {
@@ -59,6 +86,18 @@ export default function AlertsPage() {
     );
     return () => window.clearInterval(timer);
   }, []);
+
+  async function enableNotifications() {
+    if (typeof Notification === "undefined") {
+      setMessage("当前浏览器不支持通知");
+      return;
+    }
+    const result = await Notification.requestPermission();
+    setPermission(result);
+    if (result === "granted") {
+      setMessage("浏览器通知已开启");
+    }
+  }
 
   async function createAlert(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -118,6 +157,25 @@ export default function AlertsPage() {
             </p>
           </div>
         </header>
+
+        <div className="flex items-center justify-between rounded-2xl border border-slate-200/80 bg-white/80 px-4 py-3 text-xs text-slate-500 shadow-sm">
+          <span>
+            页面每 30 秒检查一次触发状态；开启浏览器通知后，新触发会弹出提醒。
+          </span>
+          {permission === "granted" ? (
+            <span className="text-emerald-600">通知已开启</span>
+          ) : permission === "denied" ? (
+            <span className="text-red-500">通知被浏览器拒绝</span>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void enableNotifications()}
+              className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-blue-600 transition hover:bg-blue-100"
+            >
+              开启浏览器通知
+            </button>
+          )}
+        </div>
 
         <section className="rounded-3xl border border-slate-200/80 bg-white/90 p-5 shadow-sm backdrop-blur">
           <form

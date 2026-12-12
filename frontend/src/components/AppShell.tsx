@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   LineChart,
   MessageSquare,
+  ReceiptText,
   SlidersHorizontal,
   Sparkles,
   Star,
@@ -33,6 +34,7 @@ const NAV = [
   { href: "/events", label: "事件", icon: Flame },
   { href: "/alerts", label: "提醒", icon: Bell },
   { href: "/data", label: "数据", icon: Database },
+  { href: "/usage", label: "用量", icon: ReceiptText },
   { href: "/watchlist", label: "自选", icon: Star },
 ];
 
