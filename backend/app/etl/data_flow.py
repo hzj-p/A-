@@ -37,6 +37,7 @@ from app.etl.snapshot import (
     refresh_snapshot_intraday,
 )
 from app.services.ops import (
+    get_data_health,
     notify_ops,
     record_batch_finish,
     record_batch_start,
@@ -148,6 +149,24 @@ async def run_job(
         return False
 
 
+async def health_check(db) -> str:
+    health = await get_data_health(db)
+    if health["status"] == "error":
+        await notify_ops(
+            "error",
+            "数据健康检查异常",
+            "核心数据集缺失或严重延迟",
+            {
+                "datasets": [
+                    item
+                    for item in health["datasets"]
+                    if item["status"] == "error"
+                ]
+            },
+        )
+    return health["status"]
+
+
 async def refresh_spot(
     db,
     *,
@@ -200,6 +219,7 @@ async def main(args: argparse.Namespace) -> None:
     last_corporate_date: date | None = None
     last_instruments_date: date | None = None
     last_industry_flow_date: date | None = None
+    last_health_at: datetime | None = None
     lock_conn = None
 
     if settings.database_url.startswith("postgresql"):
@@ -339,6 +359,19 @@ async def main(args: argparse.Namespace) -> None:
                         last_industry_flow_date = current.date()
 
                 if (
+                    last_health_at is None
+                    or (current - last_health_at).total_seconds()
+                    >= args.health_interval * 60
+                ):
+                    await run_job(
+                        "数据健康检查",
+                        health_check(db),
+                        db=db,
+                        timeout=120,
+                    )
+                    last_health_at = current
+
+                if (
                     last_announcement_at is None
                     or (current - last_announcement_at).total_seconds()
                     >= args.announcement_interval * 60
@@ -413,6 +446,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--corporate-time", default="19:40")
     parser.add_argument("--instruments-time", default="19:50")
     parser.add_argument("--industry-flow-time", default="20:00")
+    parser.add_argument("--health-interval", type=int, default=30)
     parser.add_argument("--announcement-interval", type=int, default=360)
     parser.add_argument("--announcement-days", type=int, default=2)
     parser.add_argument("--announcement-max-pages", type=int, default=20)

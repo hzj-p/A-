@@ -31,6 +31,7 @@ from app.db.session import SessionLocal, init_db
 from app.etl.minute import fetch_and_store_minute
 from app.etl.upsert import upsert_rows
 from app.services.alerts import evaluate_alerts
+from app.services.ops import notify_ops
 
 CHINA_TZ = timezone(timedelta(hours=8))
 
@@ -170,6 +171,12 @@ async def poll_once(
     triggered = await evaluate_alerts(db)
     if triggered:
         print(f"  触发提醒 {len(triggered)} 条")
+        await notify_ops(
+            "info",
+            "价格提醒触发",
+            f"本轮触发 {len(triggered)} 条提醒",
+            {"alerts": triggered},
+        )
     return len(symbols)
 
 

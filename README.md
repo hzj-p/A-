@@ -6,7 +6,7 @@
 
 - `backend/`：FastAPI + SQLAlchemy（异步）+ JWT 登录 + 积分额度 + PostgreSQL 行情/快照 + DeepSeek 解析 + SSE 对话
 - `frontend/`：Next.js 16 + React 19 + Tailwind + lightweight-charts K 线
-- `docs/`：技术方案设计文档（V1.22）
+- `docs/`：技术方案设计文档（V1.23）
 - `docker-compose.yml`：PostgreSQL 16 + Redis 7（本机已有 PostgreSQL 18 / Memurai，可直接用）
 
 > 本机已切到 PostgreSQL，并用新浪公开接口灌入 **5,224 只沪深股票** 的最新快照，
@@ -725,6 +725,7 @@ REDIS_URL=redis://127.0.0.1:6379/0
 curl http://127.0.0.1:8001/api/health
 curl http://127.0.0.1:8001/api/health/ready   # 数据库 + 核心数据异常时 503
 curl http://127.0.0.1:8001/api/health/data    # 各数据集新鲜度、行数、最近任务
+curl http://127.0.0.1:8001/api/metrics        # Prometheus 指标
 
 cd backend
 ..\.venv\Scripts\python.exe -m app.etl.healthcheck
@@ -732,7 +733,8 @@ cd backend
 ```
 
 `/data` 页面新增“数据健康”面板，展示各数据集是否延迟、快照字段缺失和最近任务状态。
-data_flow 每次任务会写入 `data_sync_batches`，失败会写日志；配置 `ALERT_WEBHOOK_URL` 后可推送告警。
+data_flow 每次任务会写入 `data_sync_batches`，失败会写日志；每 30 分钟自动跑一次数据健康检查，
+配置 `ALERT_WEBHOOK_URL` 后可推送任务失败、数据异常和价格提醒触发告警。Prometheus 可抓取 `/api/metrics`。
 
 ### 备份
 

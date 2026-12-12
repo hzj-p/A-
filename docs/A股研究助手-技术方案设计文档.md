@@ -3,7 +3,7 @@
 | 项目 | 内容 |
 | --- | --- |
 | 文档名称 | A 股研究助手技术方案设计文档 |
-| 版本 | V1.22（评审稿） |
+| 版本 | V1.23（评审稿） |
 | 日期 | 2026-12-10 |
 | 依据 | 《A 股研究助手产品需求文档》V0.1（2026-12-09，共 6 页） |
 | 适用范围 | P0 首版；包含 P1/P2 的扩展点设计 |
@@ -2063,7 +2063,10 @@ flowchart TB
 - `GET /api/health/data`：各数据集最新日期、延迟天数、行数、阈值、快照字段覆盖、最近任务；
 - `python -m app.etl.healthcheck [--strict]`：命令行检查，异常退出码非零，可接 cron/监控；
 - data_flow 每个任务写入 `data_sync_batches`（running/success/failed、行数、错误、起止时间）；
-- `ALERT_WEBHOOK_URL` 配置后，任务失败和数据健康异常推送 JSON Webhook。
+- `GET /api/metrics`：Prometheus 文本指标，包含存活、数据健康状态、各数据集行数和延迟；
+- data_flow 每 30 分钟自动执行数据健康检查，发现核心数据异常时推送 Webhook；
+- 价格提醒触发时也会推送 Webhook；
+- `ALERT_WEBHOOK_URL` 配置后，任务失败、数据异常和提醒触发推送 JSON Webhook。
 
 ### 12.8 备份（V1.20 已实现）
 
@@ -2321,6 +2324,7 @@ data: {"code":"missing_data","message":"当日快照尚未就绪","trace_id":"..
 | 2026-12-12 | V1.20 | 生产化基线：CSRF、Redis 限流、安全响应头、TrustedHost；数据健康检查与任务批次；Webhook 告警；数据库备份；Docker Compose；CI 与迁移幂等修复 |
 | 2026-12-12 | V1.21 | 财务历史回填与趋势图；ETF/REITs/可转债详情页与日 K；Docker 镜像和 Compose 实际构建启动验证通过 |
 | 2026-12-12 | V1.22 | 新增 QueryPlan 固定评测集与脚本；扩展资金面/股息/质押/解禁等排序指标；解析器支持 JSON 提取重试、带条件的 ranking 自动转 screener |
+| 2026-12-12 | V1.23 | 新增 Prometheus `/api/metrics`；data_flow 每 30 分钟自动健康检查；价格提醒触发接入 Webhook |
 
 ---
 
